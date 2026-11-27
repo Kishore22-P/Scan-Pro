@@ -3,6 +3,7 @@
  * Uses parameterized SQL queries exclusively and isolates every record by firebase_uid.
  */
 
+import fs from 'node:fs';
 import { Pool, neonConfig } from '@neondatabase/serverless';
 
 if (!neonConfig.webSocketConstructor && typeof globalThis.WebSocket === 'function') {
@@ -10,6 +11,33 @@ if (!neonConfig.webSocketConstructor && typeof globalThis.WebSocket === 'functio
 }
 
 let pool = null;
+let schemaReadyPromise = null;
+
+async function ensureSchemaReady(db) {
+  if (schemaReadyPromise) return schemaReadyPromise;
+  schemaReadyPromise = (async () => {
+    const check = await db.query(`SELECT to_regclass('public.users') AS tbl`);
+    if (check.rows[0]?.tbl) return;
+
+    const schemaPath = new URL('../../database/schema.sql', import.meta.url);
+    const schemaSql = fs.readFileSync(schemaPath, 'utf8');
+    const client = await db.connect();
+    try {
+      await client.query('SELECT pg_advisory_lock(948271)');
+      const recheck = await client.query(`SELECT to_regclass('public.users') AS tbl`);
+      if (!recheck.rows[0]?.tbl) {
+        await client.query(schemaSql);
+      }
+    } finally {
+      await client.query('SELECT pg_advisory_unlock(948271)').catch(() => {});
+      client.release();
+    }
+  })().catch((err) => {
+    schemaReadyPromise = null;
+    throw err;
+  });
+  return schemaReadyPromise;
+}
 
 export function getPool() {
   if (pool) return pool;
@@ -58,6 +86,7 @@ export async function withTransaction(callback) {
  * Create or update the user's profile in PostgreSQL using the verified Firebase UID.
  */
 export async function ensureUserRecord(authUser, profileOverrides = {}) {
+  await ensureSchemaReady(getPool());
   const fullName =
     (typeof profileOverrides.fullName === 'string' && profileOverrides.fullName.trim()) ||
     authUser.name ||
