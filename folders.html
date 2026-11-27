@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#1b1330" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/png" href="assets/icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png" />
+  <title>Folders — SCAN PRO</title>
+  <link rel="stylesheet" href="css/style.css?v=9" />
+  <link rel="stylesheet" href="css/dashboard.css?v=9" />
+  <link rel="stylesheet" href="css/responsive.css?v=9" />
+</head>
+<body>
+  </div>
+
+  <div class="app-shell">
+    <aside class="app-sidebar" id="sidebarMount"></aside>
+
+    <div class="app-main">
+      <header class="app-topbar" id="topbarMount"></header>
+
+      <main class="app-content">
+        <div class="section-header">
+          <h2 class="section-title" style="font-size:1.25rem;">Your Folders</h2>
+          <button type="button" id="createFolderBtn" class="btn btn-sm btn-primary">+ New Folder</button>
+        </div>
+
+        <section class="folders-grid" id="foldersGrid" style="margin-bottom:26px;"></section>
+
+        <section class="card hidden" id="folderDocsSection">
+          <div class="section-header">
+            <h3 class="section-title" id="folderDocsTitle">Folder Contents</h3>
+          </div>
+          <div class="doc-grid" id="folderDocsGrid"></div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <nav class="mobile-bottom-nav" id="bottomNavMount" aria-label="Mobile navigation"></nav>
+
+  <script type="module">
+    import { getUserHint, requireAuth } from './js/auth.js';
+    import { renderAppShell } from './js/ui.js';
+    import { initFoldersPage } from './js/folders.js';
+
+    const hint = getUserHint();
+    if (hint) renderAppShell({ activePage: 'folders', pageTitle: 'Folders', user: hint });
+
+    requireAuth((user) => {
+      renderAppShell({ activePage: 'folders', pageTitle: 'Folders', user });
+      initFoldersPage();
+    });
+  </script>
+</body>
+</html>

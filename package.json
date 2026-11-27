@@ -1,0 +1,25 @@
+{
+  "name": "scan-pro",
+  "version": "1.0.0",
+  "description": "SCAN PRO - Intelligent Digital Document Scanning, Storage & Management Platform",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node dev-server.js",
+    "dev": "vercel dev",
+    "db:migrate": "node database/migrate.js",
+    "test": "node --test tests/*.test.js"
+  },
+  "dependencies": {
+    "@google/genai": "^0.14.0",
+    "@neondatabase/serverless": "^0.10.4",
+    "@vercel/blob": "^0.27.3",
+    "firebase-admin": "^13.0.2",
+    "jose": "^5.9.6"
+  },
+  "devDependencies": {
+    "jspdf": "^2.5.2",
+    "pdf-lib": "^1.17.1",
+    "pg": "^8.23.1"
+  }
+}

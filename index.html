@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#1b1330" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="description" content="SCAN PRO — Scan. Store. Secure. Access Anywhere." />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/png" href="assets/icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png" />
+  <title>SCAN PRO — Scan. Store. Secure. Access Anywhere.</title>
+  <link rel="stylesheet" href="css/style.css?v=9" />
+  <style>
+    .splash-screen {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      background:
+        radial-gradient(640px 440px at 50% 25%, rgba(219, 39, 119, 0.24), transparent 65%),
+        radial-gradient(560px 420px at 80% 85%, rgba(124, 58, 237, 0.2), transparent 65%),
+        linear-gradient(160deg, #0c0914 0%, #1b1330 55%, #4c1d95 100%);
+      overflow: hidden;
+      transition: opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1), transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .splash-screen.fade-out {
+      opacity: 0;
+      transform: scale(1.04);
+      pointer-events: none;
+    }
+
+    .splash-glow-ring {
+      position: relative;
+      padding: 28px 32px;
+      border-radius: 32px;
+      background: rgba(255, 255, 255, 0.96);
+      box-shadow:
+        0 28px 70px -12px rgba(0, 0, 0, 0.55),
+        0 0 0 1px rgba(255, 255, 255, 0.65),
+        0 0 60px rgba(244, 114, 182, 0.35);
+      overflow: hidden;
+      animation: logoPopIn 0.85s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    .splash-glow-ring::after {
+      content: '';
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 45%;
+      left: -60%;
+      background: linear-gradient(
+        105deg,
+        transparent 0%,
+        rgba(244, 114, 182, 0.14) 45%,
+        rgba(255, 255, 255, 0.65) 50%,
+        rgba(244, 114, 182, 0.14) 55%,
+        transparent 100%
+      );
+      animation: sheenSweep 1.35s ease-in-out 0.45s forwards;
+      pointer-events: none;
+    }
+
+    .splash-logo-img {
+      width: min(300px, 72vw);
+      height: auto;
+      display: block;
+      position: relative;
+      z-index: 1;
+    }
+
+    .splash-progress-wrap {
+      margin-top: 30px;
+      width: min(230px, 64vw);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      opacity: 0;
+      animation: fadeSlideUp 0.55s ease-out 0.35s forwards;
+    }
+
+    .splash-progress-track {
+      width: 100%;
+      height: 5px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.14);
+      overflow: hidden;
+    }
+
+    .splash-progress-bar {
+      height: 100%;
+      width: 0%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #7c3aed, #db2777, #f472b6);
+      box-shadow: 0 0 14px rgba(244, 114, 182, 0.8);
+      animation: loadProgress 1.75s cubic-bezier(0.32, 0.08, 0.24, 1) forwards;
+    }
+
+    .splash-status-text {
+      font-size: 0.78rem;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      color: #e9d5ff;
+    }
+
+    @keyframes logoPopIn {
+      0% {
+        opacity: 0;
+        transform: scale(0.76) translateY(20px);
+      }
+      70% {
+        opacity: 1;
+        transform: scale(1.03) translateY(-2px);
+      }
+      100% {
+        opacity: 1;
+        transform: scale(1) translateY(0);
+      }
+    }
+
+    @keyframes sheenSweep {
+      0% { left: -60%; }
+      100% { left: 130%; }
+    }
+
+    @keyframes loadProgress {
+      0% { width: 0%; }
+      60% { width: 72%; }
+      100% { width: 100%; }
+    }
+
+    @keyframes fadeSlideUp {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+  </style>
+</head>
+<body>
+  <main class="splash-screen" id="splashScreen" aria-label="SCAN PRO Launching">
+    <div class="splash-glow-ring">
+      <img src="assets/images/logo.png" alt="SCAN PRO — Scan. Store. Secure. Access Anywhere." class="splash-logo-img" />
+    </div>
+
+    <div class="splash-progress-wrap">
+      <div class="splash-progress-track">
+        <div class="splash-progress-bar"></div>
+      </div>
+      <div class="splash-status-text" id="splashStatusText">Launching SCAN PRO...</div>
+    </div>
+  </main>
+
+  <script>
+    // Fallback if opened over file:// where ES modules cannot run
+    if (window.location.protocol === 'file:') {
+      setTimeout(function () {
+        document.getElementById('splashScreen').classList.add('fade-out');
+        setTimeout(function () {
+          window.location.replace('login.html');
+        }, 400);
+      }, 1800);
+    }
+  </script>
+
+  <script type="module">
+    import { auth, persistenceReady } from './js/firebase-config.js';
+    import { handleAuthRedirectResult, syncUserWithBackend } from './js/auth.js';
+    import { onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
+
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./service-worker.js').catch(() => {});
+    }
+
+    const statusEl = document.getElementById('splashStatusText');
+    const splashEl = document.getElementById('splashScreen');
+    const MIN_SPLASH_MS = 1850;
+    const startTime = Date.now();
+
+    function finishSplashAndGo(targetUrl) {
+      const elapsed = Date.now() - startTime;
+      const waitMs = Math.max(0, MIN_SPLASH_MS - elapsed);
+      setTimeout(() => {
+        splashEl.classList.add('fade-out');
+        setTimeout(() => {
+          window.location.replace(targetUrl);
+        }, 420);
+      }, waitMs);
+    }
+
+    (async () => {
+      try {
+        await persistenceReady;
+        await handleAuthRedirectResult();
+
+        let unsub = () => {};
+        let resolved = false;
+
+        // Safety timer if Firebase network check stalls
+        const safetyTimer = setTimeout(() => {
+          if (!resolved) {
+            resolved = true;
+            unsub();
+            finishSplashAndGo('login.html');
+          }
+        }, 3500);
+
+        unsub = onAuthStateChanged(auth, async (user) => {
+          if (resolved) return;
+          resolved = true;
+          clearTimeout(safetyTimer);
+          unsub();
+
+          if (user) {
+            statusEl.textContent = 'Restoring your secure vault...';
+            await syncUserWithBackend();
+            finishSplashAndGo('dashboard.html');
+          } else {
+            statusEl.textContent = 'Opening sign in...';
+            finishSplashAndGo('login.html');
+          }
+        });
+      } catch {
+        finishSplashAndGo('login.html');
+      }
+    })();
+  </script>
+</body>
+</html>

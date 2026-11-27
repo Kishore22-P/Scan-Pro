@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#1b1330" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/png" href="assets/icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png" />
+  <title>Document Scanner — SCAN PRO</title>
+  <link rel="stylesheet" href="css/style.css?v=9" />
+  <link rel="stylesheet" href="css/scanner.css?v=9" />
+  <link rel="stylesheet" href="css/responsive.css?v=9" />
+</head>
+<body>
+  </div>
+
+  <div class="app-shell">
+    <aside class="app-sidebar" id="sidebarMount"></aside>
+
+    <div class="app-main">
+      <header class="app-topbar" id="topbarMount"></header>
+
+      <main class="app-content">
+        <div class="scanner-workspace">
+          <!-- Left: Camera / Crop / Preview Stage -->
+          <section class="scanner-stage">
+            <div class="scanner-stage-header">
+              <span id="stageStepLabel" style="font-weight:600;">Step 1: Align Document &amp; Capture</span>
+              <span id="opencvStatusBadge" class="badge badge-cyan">Loading OpenCV...</span>
+            </div>
+
+            <div class="scanner-viewport" id="scannerViewport">
+              <video id="cameraVideo" autoplay playsinline muted></video>
+              <div id="cameraGuideFrame" class="scanner-guide-frame"></div>
+
+              <canvas id="cropCanvas" class="hidden"></canvas>
+              <svg id="cropOverlaySvg" class="crop-overlay-svg hidden">
+                <polygon id="cropPolygon" fill="rgba(6, 182, 212, 0.16)" stroke="#22D3EE" stroke-width="2.5"></polygon>
+              </svg>
+              <div id="cropHandlesLayer" class="hidden" style="position:absolute;inset:0;pointer-events:auto;"></div>
+
+              <canvas id="previewCanvas" class="hidden"></canvas>
+            </div>
+
+            <!-- Camera Controls -->
+            <div class="scanner-controls-bar" id="cameraControlsBar">
+              <button type="button" id="triggerUploadBtn" class="btn btn-sm btn-secondary">Upload Image</button>
+              <button type="button" id="captureBtn" class="shutter-btn" aria-label="Capture document"></button>
+              <div style="display:flex;gap:8px;">
+                <button type="button" id="switchCamBtn" class="btn btn-sm btn-secondary">Flip</button>
+                <button type="button" id="startCamBtn" class="btn btn-sm btn-cyan">Camera</button>
+              </div>
+              <input type="file" id="scanUploadInput" accept="image/*" multiple class="hidden" />
+            </div>
+
+            <!-- Crop Controls -->
+            <div class="scanner-controls-bar hidden" id="cropControlsBar">
+              <button type="button" id="retakeBtn" class="btn btn-sm btn-danger">Retake</button>
+              <button type="button" id="autoDetectBtn" class="btn btn-sm btn-secondary">Auto Edges</button>
+              <button type="button" id="applyCropBtn" class="btn btn-sm btn-cyan">Crop &amp; Enhance &rarr;</button>
+            </div>
+
+            <!-- Edit & Multi-page Controls -->
+            <div class="scanner-controls-bar hidden" id="editControlsBar">
+              <button type="button" id="rotateLeftBtn" class="btn btn-sm btn-secondary">-90°</button>
+              <button type="button" id="rotateRightBtn" class="btn btn-sm btn-secondary">+90°</button>
+              <button type="button" id="recropBtn" class="btn btn-sm btn-secondary">Re-Crop</button>
+              <button type="button" id="addMorePageBtn" class="btn btn-sm btn-cyan">+ Add Page</button>
+            </div>
+          </section>
+
+          <!-- Right: Filters, Adjustments, Multi-Page Tray & Save -->
+          <section style="display:flex;flex-direction:column;gap:16px;">
+            <div class="card">
+              <div class="section-header" style="margin-bottom:10px;">
+                <h2 class="section-title">Scanned Pages</h2>
+                <span class="badge badge-royal" id="pageCountBadge">0 pages</span>
+              </div>
+              <div class="pages-tray" id="pagesTray">
+                <p style="font-size:0.84rem;color:var(--text-muted);">Capture or upload images to build a single or multi-page document.</p>
+              </div>
+            </div>
+
+            <div class="card">
+              <h2 class="section-title" style="margin-bottom:10px;">Image Filters &amp; Tuning</h2>
+              <div class="filter-strip">
+                <button type="button" class="filter-pill" data-filter="original">Original</button>
+                <button type="button" class="filter-pill" data-filter="bw">Black &amp; White</button>
+                <button type="button" class="filter-pill" data-filter="grayscale">Grayscale</button>
+                <button type="button" class="filter-pill active" data-filter="enhanced">Enhanced</button>
+                <button type="button" class="filter-pill" data-filter="clear">Document Clear</button>
+              </div>
+
+              <div style="margin-top:10px;">
+                <div class="slider-row">
+                  <span>Brightness</span>
+                  <input type="range" id="brightnessSlider" min="-60" max="60" value="0" />
+                  <span id="brightnessVal">0</span>
+                </div>
+                <div class="slider-row">
+                  <span>Contrast</span>
+                  <input type="range" id="contrastSlider" min="-40" max="80" value="10" />
+                  <span id="contrastVal">10</span>
+                </div>
+                <div class="slider-row">
+                  <span>Sharpen</span>
+                  <input type="range" id="sharpenSlider" min="0" max="100" value="25" />
+                  <span id="sharpenVal">25</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="card">
+              <h2 class="section-title" style="margin-bottom:12px;">OCR, AI &amp; Save Options</h2>
+
+              <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+                <button type="button" id="runScanOcrBtn" class="btn btn-sm btn-secondary">Extract Text (OCR)</button>
+                <button type="button" id="aiSuggestScanBtn" class="btn btn-sm btn-secondary">AI Name &amp; Category</button>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="scanOcrText">Extracted OCR Text (searchable)</label>
+                <textarea id="scanOcrText" class="form-control" placeholder="Click 'Extract Text (OCR)' to recognize text on scanned pages..."></textarea>
+              </div>
+              <div class="ai-disclaimer" style="margin-bottom:12px;">
+                OCR and AI suggestions may contain errors and should be verified.
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="scanDocTitle">Document Name</label>
+                <input type="text" id="scanDocTitle" class="form-control" placeholder="e.g. Passport_Scan_2026" />
+              </div>
+
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+                <div class="form-group">
+                  <label class="form-label" for="scanDocCategory">Category</label>
+                  <select id="scanDocCategory" class="form-control"></select>
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="scanDocFolder">Folder</label>
+                  <select id="scanDocFolder" class="form-control"></select>
+                </div>
+              </div>
+
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+                <div class="form-group">
+                  <label class="form-label" for="scanOutputFormat">Save Format</label>
+                  <select id="scanOutputFormat" class="form-control">
+                    <option value="pdf" selected>PDF Document (.pdf)</option>
+                    <option value="jpg">JPEG Image (.jpg)</option>
+                    <option value="png">PNG Image (.png)</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="scanPdfPassword">PDF Password (Optional)</label>
+                  <input type="password" id="scanPdfPassword" class="form-control" placeholder="Optional lock" />
+                </div>
+              </div>
+
+              <div style="display:flex;gap:10px;margin-top:6px;">
+                <button type="button" id="downloadLocalScanBtn" class="btn btn-secondary" style="flex:1;">Download</button>
+                <button type="button" id="saveScanBtn" class="btn btn-primary" style="flex:1.4;">Save to Cloud</button>
+              </div>
+            </div>
+          </section>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <nav class="mobile-bottom-nav" id="bottomNavMount" aria-label="Mobile navigation"></nav>
+
+  <script type="module">
+    import { getUserHint, requireAuth } from './js/auth.js';
+    import { renderAppShell } from './js/ui.js';
+    import { initScannerModule } from './js/scanner.js';
+
+    const hint = getUserHint();
+    if (hint) renderAppShell({ activePage: 'scanner', pageTitle: 'Document Scanner', user: hint });
+
+    requireAuth((user) => {
+      renderAppShell({ activePage: 'scanner', pageTitle: 'Document Scanner', user });
+      initScannerModule();
+    });
+  </script>
+</body>
+</html>

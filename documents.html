@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#1b1330" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/png" href="assets/icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png" />
+  <title>Documents — SCAN PRO</title>
+  <link rel="stylesheet" href="css/style.css?v=9" />
+  <link rel="stylesheet" href="css/dashboard.css?v=9" />
+  <link rel="stylesheet" href="css/responsive.css?v=9" />
+</head>
+<body>
+  </div>
+
+  <div class="app-shell">
+    <aside class="app-sidebar" id="sidebarMount"></aside>
+
+    <div class="app-main">
+      <header class="app-topbar" id="topbarMount"></header>
+
+      <main class="app-content">
+        <div class="section-header" style="flex-wrap:wrap;">
+          <h2 class="section-title" style="font-size:1.25rem;">Document Library</h2>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" id="toggleMergeModeBtn" class="btn btn-sm btn-secondary">Merge PDFs</button>
+            <button type="button" id="executeMergeBtn" class="btn btn-sm btn-cyan hidden">Merge Selected (0)</button>
+            <button type="button" id="toggleTrashBtn" class="btn btn-sm btn-secondary">Trash</button>
+            <button type="button" id="libUploadBtn" class="btn btn-sm btn-primary">+ Upload</button>
+          </div>
+        </div>
+
+        <!-- Advanced Search & Filter Toolbar -->
+        <div class="toolbar">
+          <input type="search" id="docFilterSearch" class="form-control" style="flex:1.4;min-width:190px;" placeholder="Filter by name, OCR text, tag, folder..." />
+          <select id="docFilterCategory" class="form-control"></select>
+          <select id="docFilterType" class="form-control">
+            <option value="all">All Types</option>
+            <option value="pdf">PDF Only</option>
+            <option value="image">Images (JPG/PNG)</option>
+            <option value="jpg">JPG / JPEG</option>
+            <option value="png">PNG</option>
+          </select>
+          <input type="date" id="docFilterDateFrom" class="form-control" title="From date" aria-label="From date" />
+          <input type="date" id="docFilterDateTo" class="form-control" title="To date" aria-label="To date" />
+          <select id="docFilterSort" class="form-control">
+            <option value="newest">Newest First</option>
+            <option value="oldest">Oldest First</option>
+            <option value="name_asc">Name (A-Z)</option>
+            <option value="name_desc">Name (Z-A)</option>
+            <option value="size_desc">Largest First</option>
+            <option value="recent_opened">Recently Opened</option>
+          </select>
+        </div>
+
+        <section class="doc-grid" id="documentsGrid"></section>
+      </main>
+    </div>
+  </div>
+
+  <nav class="mobile-bottom-nav" id="bottomNavMount" aria-label="Mobile navigation"></nav>
+
+  <script type="module">
+    import { getUserHint, requireAuth } from './js/auth.js';
+    import { renderAppShell } from './js/ui.js';
+    import { initDocumentsPage } from './js/documents.js';
+
+    const hint = getUserHint();
+    if (hint) renderAppShell({ activePage: 'documents', pageTitle: 'Documents', user: hint });
+
+    requireAuth((user) => {
+      renderAppShell({ activePage: 'documents', pageTitle: 'Documents', user });
+      initDocumentsPage({ favouritesOnly: false });
+    });
+  </script>
+</body>
+</html>

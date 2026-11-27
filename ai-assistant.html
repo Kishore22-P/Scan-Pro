@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#1b1330" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/png" href="assets/icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png" />
+  <title>AI Document Intelligence — SCAN PRO</title>
+  <link rel="stylesheet" href="css/style.css?v=9" />
+  <link rel="stylesheet" href="css/dashboard.css?v=9" />
+  <link rel="stylesheet" href="css/responsive.css?v=9" />
+</head>
+<body>
+  </div>
+
+  <div class="app-shell">
+    <aside class="app-sidebar" id="sidebarMount"></aside>
+
+    <div class="app-main">
+      <header class="app-topbar" id="topbarMount"></header>
+
+      <main class="app-content">
+        <div class="ai-disclaimer" style="margin-bottom:18px;">
+          <strong>Verification Notice:</strong> OCR and Gemini AI insights may contain errors and should always be verified against your original document.
+        </div>
+
+        <div class="ai-layout">
+          <!-- Left: Document Selector, OCR, Smart Analysis & Duplicate Check -->
+          <div style="display:flex;flex-direction:column;gap:18px;">
+            <section class="card">
+              <h2 class="section-title" style="margin-bottom:12px;">Document Intelligence</h2>
+              <div class="form-group">
+                <label class="form-label" for="aiDocSelect">Target Document</label>
+                <select id="aiDocSelect" class="form-control"></select>
+              </div>
+              <div style="display:grid;gap:8px;">
+                <button type="button" id="aiRunOcrBtn" class="btn btn-secondary">Run OCR</button>
+                <button type="button" id="aiAnalyzeBtn" class="btn btn-primary">AI Analyze Document</button>
+              </div>
+              <div id="aiAnalysisResults" style="margin-top:16px;"></div>
+            </section>
+
+            <section class="card">
+              <div class="section-header" style="margin-bottom:10px;">
+                <h2 class="section-title">Duplicate Detection</h2>
+                <button type="button" id="checkDuplicatesBtn" class="btn btn-sm btn-secondary">Scan Library</button>
+              </div>
+              <p style="font-size:0.84rem;color:var(--text-muted);margin-bottom:12px;">
+                Compares SHA-256 file hashes to uncover identical duplicate files.
+              </p>
+              <div id="duplicatesContainer"></div>
+            </section>
+          </div>
+
+          <!-- Right: Document Q&A -->
+          <section class="card" style="display:flex;flex-direction:column;gap:14px;">
+            <div>
+              <h2 class="section-title">Document Q&amp;A (Gemini AI)</h2>
+              <p style="font-size:0.84rem;color:var(--text-muted);margin-top:4px;">
+                Ask questions about a selected document or across your entire library.
+              </p>
+            </div>
+
+            <div class="chat-messages" id="aiChatMessages">
+              <div class="chat-bubble assistant">
+                Hello! Select a document on the left (or leave "All Documents" selected) and ask me anything — e.g., "What is the total amount on my latest receipt?" or "When does my passport expire?"
+              </div>
+            </div>
+
+            <form id="aiChatForm" style="display:flex;gap:10px;">
+              <input type="text" id="aiChatInput" class="form-control" placeholder="Ask a question about your documents..." required />
+              <button type="submit" class="btn btn-cyan">Ask AI</button>
+            </form>
+          </section>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <nav class="mobile-bottom-nav" id="bottomNavMount" aria-label="Mobile navigation"></nav>
+
+  <script type="module">
+    import { getUserHint, requireAuth } from './js/auth.js';
+    import { renderAppShell } from './js/ui.js';
+    import { initAiAssistantPage } from './js/ai-assistant.js';
+
+    const hint = getUserHint();
+    if (hint) renderAppShell({ activePage: 'ai-assistant', pageTitle: 'AI Assistant', user: hint });
+
+    requireAuth((user) => {
+      renderAppShell({ activePage: 'ai-assistant', pageTitle: 'AI Assistant', user });
+      initAiAssistantPage();
+    });
+  </script>
+</body>
+</html>
