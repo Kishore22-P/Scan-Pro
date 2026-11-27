@@ -4,7 +4,7 @@
  * Never stores large binary files inside PostgreSQL.
  */
 
-import { put, del } from '@vercel/blob';
+import { put, get, del } from '@vercel/blob';
 import { getFirebaseAdmin } from './auth.js';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -35,11 +35,24 @@ export async function uploadDocumentObject({ firebaseUid, buffer, extension, mim
   const storageKey = `users/${firebaseUid}/${objectId}.${safeExt}`;
 
   if (provider === 'vercel-blob') {
-    const blob = await put(storageKey, buffer, {
-      access: 'public',
-      addRandomSuffix: true,
-      contentType: mimeType
-    });
+    let blob;
+    try {
+      blob = await put(storageKey, buffer, {
+        access: 'private',
+        addRandomSuffix: true,
+        contentType: mimeType
+      });
+    } catch (err) {
+      if (err?.name === 'BlobAccessError' || /public/i.test(err?.message || '')) {
+        blob = await put(storageKey, buffer, {
+          access: 'public',
+          addRandomSuffix: true,
+          contentType: mimeType
+        });
+      } else {
+        throw err;
+      }
+    }
     return {
       storageProvider: 'vercel-blob',
       storageKey: blob.pathname,
@@ -80,13 +93,23 @@ export async function uploadDocumentObject({ firebaseUid, buffer, extension, mim
 
 export async function downloadDocumentObject({ storageProvider, storageKey, storageUrl }) {
   if (storageProvider === 'vercel-blob') {
-    const response = await fetch(storageUrl);
-    if (!response.ok) {
+    const target = storageUrl || storageKey;
+    let res;
+    try {
+      res = await get(target, { access: 'private' });
+    } catch (err) {
+      if (err?.name === 'BlobAccessError' || /public/i.test(err?.message || '')) {
+        res = await get(target, { access: 'public' });
+      } else {
+        throw err;
+      }
+    }
+    if (!res || res.statusCode !== 200 || !res.stream) {
       const err = new Error('Stored file could not be retrieved from cloud storage');
       err.statusCode = 404;
       throw err;
     }
-    const arrayBuf = await response.arrayBuffer();
+    const arrayBuf = await new Response(res.stream).arrayBuffer();
     return Buffer.from(arrayBuf);
   }
 
