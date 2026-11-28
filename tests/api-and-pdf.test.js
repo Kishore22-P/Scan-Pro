@@ -22,7 +22,7 @@ import foldersHandler from '../api/folders.js';
 import uploadHandler from '../api/upload.js';
 import remindersHandler from '../api/reminders.js';
 import analyticsHandler from '../api/analytics.js';
-import aiHandler, { resolveServerGeminiKey } from '../api/ai.js';
+import aiHandler, { normalizeGeminiApiKey, resolveServerGeminiKey } from '../api/ai.js';
 
 function createMockRes() {
   const headers = {};
@@ -278,6 +278,15 @@ test('resolveServerGeminiKey checks primary and alias env vars cleanly', () => {
 
     process.env.GEMINI_API_KEY = 'primary-key-456';
     assert.equal(resolveServerGeminiKey(), 'primary-key-456');
+
+    assert.equal(
+      normalizeGeminiApiKey('GEMINI_API_KEY="AIzaSyAbcDef1234567890_xyz"'),
+      'AIzaSyAbcDef1234567890_xyz'
+    );
+    assert.equal(
+      normalizeGeminiApiKey('  "AIzaSyAbcDef1234567890_xyz"  '),
+      'AIzaSyAbcDef1234567890_xyz'
+    );
   } finally {
     for (const [k, v] of Object.entries(saved)) {
       if (v === undefined) delete process.env[k];

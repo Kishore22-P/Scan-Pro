@@ -28,11 +28,25 @@ const GEMINI_KEY_ENV_CANDIDATES = [
   'VITE_GEMINI_API_KEY'
 ];
 
+export function normalizeGeminiApiKey(raw) {
+  if (typeof raw !== 'string') return '';
+  const trimmed = raw.trim();
+  const embeddedMatch = trimmed.match(/AIza[A-Za-z0-9_\-]{20,120}/);
+  if (embeddedMatch) {
+    return embeddedMatch[0];
+  }
+  return trimmed
+    .replace(/^export\s+/i, '')
+    .replace(/^[A-Z0-9_]*KEY\s*=\s*/i, '')
+    .replace(/^['"`\s]+|['"`;,\s]+$/g, '')
+    .trim();
+}
+
 export function resolveServerGeminiKey() {
   for (const envName of GEMINI_KEY_ENV_CANDIDATES) {
-    const val = process.env[envName];
-    if (typeof val === 'string' && val.trim()) {
-      return val.trim();
+    const val = normalizeGeminiApiKey(process.env[envName] || '');
+    if (val) {
+      return val;
     }
   }
   return '';
@@ -44,9 +58,9 @@ function getGeminiClient(req) {
   if (!apiKey) {
     const headerKey = req?.headers?.['x-gemini-api-key'] || req?.headers?.['X-Gemini-Api-Key'];
     if (typeof headerKey === 'string' && headerKey.trim()) {
-      const candidate = headerKey.trim();
-      if (!/^[A-Za-z0-9_\-]{20,240}$/.test(candidate)) {
-        const err = new Error('Provided Gemini API key format is invalid.');
+      const candidate = normalizeGeminiApiKey(headerKey);
+      if (!/^[\x21-\x7E]{20,240}$/.test(candidate)) {
+        const err = new Error('Provided Gemini API key format is invalid. Paste only your Gemini API key (starts with AIza...).');
         err.statusCode = 400;
         err.code = 'INVALID_API_KEY';
         throw err;

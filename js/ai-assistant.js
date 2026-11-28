@@ -9,16 +9,38 @@ import { CATEGORIES, escapeHtml, formatBytes, formatDate, showToast } from './ui
 
 const PERSONAL_GEMINI_KEY_STORAGE = 'scanpro_gemini_api_key';
 
-function getPersonalGeminiKey() {
+function normalizeGeminiKey(raw) {
+  if (typeof raw !== 'string') return '';
+  const trimmed = raw.trim();
+  const embedded = trimmed.match(/AIza[A-Za-z0-9_\-]{20,120}/);
+  if (embedded) return embedded[0];
+  return trimmed
+    .replace(/^export\s+/i, '')
+    .replace(/^[A-Z0-9_]*KEY\s*=\s*/i, '')
+    .replace(/^['"`\s]+|['"`;,\s]+$/g, '')
+    .trim();
+}
+
+function getPersonalGeminiKey(keyInputEl = null) {
   try {
-    return (localStorage.getItem(PERSONAL_GEMINI_KEY_STORAGE) || '').trim();
+    const typed = keyInputEl?.value ? normalizeGeminiKey(keyInputEl.value) : '';
+    if (typed.length >= 20) {
+      keyInputEl.value = typed;
+      localStorage.setItem(PERSONAL_GEMINI_KEY_STORAGE, typed);
+      return typed;
+    }
+    const stored = normalizeGeminiKey(localStorage.getItem(PERSONAL_GEMINI_KEY_STORAGE) || '');
+    if (stored) {
+      localStorage.setItem(PERSONAL_GEMINI_KEY_STORAGE, stored);
+    }
+    return stored;
   } catch {
     return '';
   }
 }
 
-function buildAiHeaders() {
-  const key = getPersonalGeminiKey();
+function buildAiHeaders(keyInputEl = null) {
+  const key = getPersonalGeminiKey(keyInputEl);
   return key ? { 'x-gemini-api-key': key } : {};
 }
 
@@ -48,10 +70,11 @@ export async function initAiAssistantPage() {
   }
 
   saveKeyBtn?.addEventListener('click', () => {
-    const val = (keyInput?.value || '').trim();
-    if (val.length < 20) {
+    const val = normalizeGeminiKey(keyInput?.value || '');
+    if (val.length < 20 || /\s/.test(val)) {
       return showToast('Enter a valid Gemini API key (starts with AIza...)', 'warning');
     }
+    if (keyInput) keyInput.value = val;
     try {
       localStorage.setItem(PERSONAL_GEMINI_KEY_STORAGE, val);
     } catch {
@@ -168,7 +191,7 @@ export async function initAiAssistantPage() {
     try {
       const res = await apiFetch('api/ai', {
         method: 'POST',
-        headers: buildAiHeaders(),
+        headers: buildAiHeaders(keyInput),
         body: { action: 'analyze', documentId: docId }
       });
       const a = res.analysis;
@@ -273,7 +296,7 @@ export async function initAiAssistantPage() {
     try {
       const res = await apiFetch('api/ai', {
         method: 'POST',
-        headers: buildAiHeaders(),
+        headers: buildAiHeaders(keyInput),
         body: {
           action: 'qna',
           documentId: docSelect.value || undefined,
