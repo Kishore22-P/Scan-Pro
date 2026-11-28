@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#1b1330" />
+  <meta name="application-name" content="SCAN PRO" />
+  <meta name="description" content="SCAN PRO Privacy, Document Security & Data Isolation Policy." />
+  <link rel="icon" type="image/png" href="assets/icons/icon-192.png" />
+  <title>Privacy &amp; Security — SCAN PRO</title>
+  <link rel="stylesheet" href="css/style.css?v=9" />
+  <link rel="stylesheet" href="css/auth.css?v=9" />
+</head>
+<body>
+  <main class="auth-page">
+    <div class="auth-bg-orbs" aria-hidden="true">
+      <span class="auth-orb orb-1"></span>
+      <span class="auth-orb orb-2"></span>
+      <span class="auth-orb orb-3"></span>
+    </div>
+    <section class="auth-panel">
+      <article class="auth-card" style="max-width:640px;">
+        <div class="auth-logo-wrap">
+          <img src="assets/images/logo.png" alt="SCAN PRO — Scan. Store. Secure. Access Anywhere." />
+        </div>
+        <div class="auth-header">
+          <h1>Privacy &amp; Document Security</h1>
+          <p>How SCAN PRO protects your scanned documents and account data</p>
+        </div>
+
+        <div class="list-stack" style="display:grid;gap:12px;margin-bottom:22px;font-size:0.9rem;color:var(--text-secondary);line-height:1.6;">
+          <div class="card" style="padding:14px 16px;">
+            <strong style="color:var(--text-primary);">1. Firebase Authentication &amp; Verified Access</strong>
+            <p style="margin-top:4px;">Sign in happens exclusively through official Google Firebase Authentication (`scanpro-2f346`). Every API request verifies your cryptographic Firebase ID token on the server before accessing any database or storage resource.</p>
+          </div>
+          <div class="card" style="padding:14px 16px;">
+            <strong style="color:var(--text-primary);">2. Private Per-User Isolation</strong>
+            <p style="margin-top:4px;">Document metadata in PostgreSQL and uploaded PDF/image files in private cloud object storage are strictly isolated by your verified Firebase UID. Other users cannot view, download, or modify your files.</p>
+          </div>
+          <div class="card" style="padding:14px 16px;">
+            <strong style="color:var(--text-primary);">3. Client-Side Scanning &amp; OCR</strong>
+            <p style="margin-top:4px;">Camera capture, perspective cropping (OpenCV.js), PDF editing, and OCR (Tesseract.js) run directly inside your browser over HTTPS. AI summarization and Q&amp;A run only when explicitly requested by you.</p>
+          </div>
+        </div>
+
+        <div style="display:flex;justify-content:center;gap:12px;flex-wrap:wrap;">
+          <a href="login.html" class="btn btn-primary">Back to Sign In</a>
+          <a href="register.html" class="btn btn-secondary">Create Account</a>
+        </div>
+      </article>
+    </section>
+  </main>
+</body>
+</html>
