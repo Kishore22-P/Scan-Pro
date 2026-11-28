@@ -135,6 +135,28 @@ export async function readJsonBody(req, maxBytes = 6 * 1024 * 1024) {
   }
 }
 
+const CONNECTION_ERROR_CODES = new Set([
+  '28P01',
+  'ENOTFOUND',
+  'ECONNREFUSED',
+  'ETIMEDOUT',
+  'ECONNRESET',
+  'EPIPE',
+  'EAI_AGAIN',
+  'EHOSTUNREACH',
+  '57P01',
+  '57P02',
+  '57P03',
+  '08001',
+  '08003',
+  '08004',
+  '08006',
+  'SELF_SIGNED_CERT_IN_CHAIN',
+  'UNABLE_TO_VERIFY_LEAF_SIGNATURE',
+  'CERT_HAS_EXPIRED',
+  'ERR_TLS_CERT_ALTNAME_INVALID'
+]);
+
 export function handleApiError(res, err) {
   let status = err?.statusCode || 500;
   let code = err?.code || 'API_ERROR';
@@ -144,14 +166,30 @@ export function handleApiError(res, err) {
     status = 503;
     code = 'DB_SCHEMA_MISSING';
     message = 'Database tables are missing. Run database/schema.sql in your Neon PostgreSQL database.';
-  } else if (err?.code === '28P01' || err?.code === 'ENOTFOUND' || err?.code === 'ECONNREFUSED') {
+  } else if (err?.code === 'ENOENT' || err?.code === 'DB_SCHEMA_INIT_ERROR') {
+    status = 503;
+    code = 'DB_SCHEMA_INIT_ERROR';
+    message = `Database schema initialization failed${err?.pgCode ? ` (${err.pgCode})` : ''}. Verify database permissions or run database/schema.sql.`;
+  } else if (CONNECTION_ERROR_CODES.has(err?.code)) {
     status = 503;
     code = 'DB_CONNECTION_ERROR';
-    message = 'Could not connect to PostgreSQL. Verify DATABASE_URL in your environment variables.';
+    message = `Could not connect to PostgreSQL (${err.code}). Verify DATABASE_URL and SSL configuration in your environment variables.`;
   }
 
   if (status >= 500) {
-    console.error('[SCAN PRO API ERROR]', err);
+    console.error('[SCAN PRO API ERROR]', {
+      status,
+      code,
+      errCode: err?.code,
+      pgCode: err?.pgCode,
+      name: err?.name,
+      message: err?.message
+    });
+    if (err?.cause) {
+      console.error('[SCAN PRO API ERROR CAUSE]', err.cause);
+    } else if (err?.stack) {
+      console.error(err.stack);
+    }
   }
 
   // Expose actionable 503 setup messages, while masking unexpected 500 internal errors

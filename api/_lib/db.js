@@ -3,40 +3,129 @@
  * Uses parameterized SQL queries exclusively and isolates every record by firebase_uid.
  */
 
-import fs from 'node:fs';
-import { Pool, neonConfig } from '@neondatabase/serverless';
+import dns from 'node:dns';
+import pg from 'pg';
+import { OPTIONAL_EXTENSION_STATEMENTS, SCHEMA_STATEMENTS } from './schema-sql.js';
 
-if (!neonConfig.webSocketConstructor && typeof globalThis.WebSocket === 'function') {
-  neonConfig.webSocketConstructor = globalThis.WebSocket;
+const { Pool } = pg;
+
+if (typeof dns.setDefaultResultOrder === 'function') {
+  dns.setDefaultResultOrder('ipv4first');
 }
+
+const TABLE_CHECK_SQL =
+  `SELECT to_regclass('public.users') AS users_tbl, to_regclass('public.document_activity') AS activity_tbl`;
+
+const DB_CONNECTION_ERROR_CODES = new Set([
+  '28P01',
+  'ENOTFOUND',
+  'ECONNREFUSED',
+  'ETIMEDOUT',
+  'ECONNRESET',
+  'EPIPE',
+  'EAI_AGAIN',
+  'EHOSTUNREACH',
+  '57P01',
+  '57P02',
+  '57P03',
+  '08001',
+  '08003',
+  '08004',
+  '08006',
+  'SELF_SIGNED_CERT_IN_CHAIN',
+  'UNABLE_TO_VERIFY_LEAF_SIGNATURE',
+  'CERT_HAS_EXPIRED',
+  'ERR_TLS_CERT_ALTNAME_INVALID'
+]);
 
 let pool = null;
 let schemaReadyPromise = null;
 
-async function ensureSchemaReady(db) {
-  if (schemaReadyPromise) return schemaReadyPromise;
-  schemaReadyPromise = (async () => {
-    const check = await db.query(`SELECT to_regclass('public.users') AS tbl`);
-    if (check.rows[0]?.tbl) return;
+function hasAllCoreTables(row) {
+  return Boolean(row?.users_tbl && row?.activity_tbl);
+}
 
-    const schemaPath = new URL('../../database/schema.sql', import.meta.url);
-    const schemaSql = fs.readFileSync(schemaPath, 'utf8');
+function buildPoolConfig(connectionString) {
+  const isLocalhost =
+    /(?:localhost|127\.0\.0\.1)/i.test(connectionString) ||
+    /sslmode=disable/i.test(connectionString);
+  const hasSslModeParam = /[?&]sslmode=/i.test(connectionString);
+
+  const config = {
+    connectionString,
+    max: 5,
+    idleTimeoutMillis: 15000,
+    connectionTimeoutMillis: 10000,
+    allowExitOnIdle: true
+  };
+
+  if (isLocalhost) {
+    config.ssl = false;
+  } else if (!hasSslModeParam) {
+    config.ssl = { rejectUnauthorized: true };
+  }
+  return config;
+}
+
+export async function ensureSchemaReady(db = getPool(), { bypassCache = false } = {}) {
+  if (!bypassCache && schemaReadyPromise) return schemaReadyPromise;
+
+  const initPromise = (async () => {
+    const check = await db.query(TABLE_CHECK_SQL);
+    if (hasAllCoreTables(check.rows?.[0])) return;
+
     const client = await db.connect();
+    let inTx = false;
     try {
-      await client.query('SELECT pg_advisory_lock(948271)');
-      const recheck = await client.query(`SELECT to_regclass('public.users') AS tbl`);
-      if (!recheck.rows[0]?.tbl) {
-        await client.query(schemaSql);
+      await client.query('BEGIN');
+      inTx = true;
+      await client.query('SELECT pg_advisory_xact_lock(948271)');
+
+      const recheck = await client.query(TABLE_CHECK_SQL);
+      if (!hasAllCoreTables(recheck.rows?.[0])) {
+        for (const extSql of OPTIONAL_EXTENSION_STATEMENTS) {
+          await client.query('SAVEPOINT sp_optional_ext');
+          try {
+            await client.query(extSql);
+            await client.query('RELEASE SAVEPOINT sp_optional_ext');
+          } catch {
+            await client.query('ROLLBACK TO SAVEPOINT sp_optional_ext').catch(() => {});
+          }
+        }
+        for (const stmt of SCHEMA_STATEMENTS) {
+          await client.query(stmt);
+        }
       }
+
+      await client.query('COMMIT');
+      inTx = false;
+    } catch (err) {
+      if (inTx) {
+        await client.query('ROLLBACK').catch(() => {});
+      }
+      if (!err?.statusCode && !DB_CONNECTION_ERROR_CODES.has(err?.code)) {
+        const wrapped = new Error(`Database schema initialization failed (${err?.code || 'SQL_ERROR'}).`);
+        wrapped.statusCode = 503;
+        wrapped.code = 'DB_SCHEMA_INIT_ERROR';
+        wrapped.pgCode = err?.code;
+        wrapped.cause = err;
+        throw wrapped;
+      }
+      throw err;
     } finally {
-      await client.query('SELECT pg_advisory_unlock(948271)').catch(() => {});
       client.release();
     }
   })().catch((err) => {
-    schemaReadyPromise = null;
+    if (!bypassCache) {
+      schemaReadyPromise = null;
+    }
     throw err;
   });
-  return schemaReadyPromise;
+
+  if (!bypassCache) {
+    schemaReadyPromise = initPromise;
+  }
+  return initPromise;
 }
 
 export function getPool() {
@@ -48,18 +137,23 @@ export function getPool() {
     err.code = 'DB_NOT_CONFIGURED';
     throw err;
   }
-  pool = new Pool({
-    connectionString,
-    max: 5,
-    idleTimeoutMillis: 15000,
-    connectionTimeoutMillis: 10000
+  pool = new Pool(buildPoolConfig(connectionString));
+  pool.on('error', (err) => {
+    console.error('[SCAN PRO DB Pool Error]', err?.code || '', err?.message || err);
   });
   return pool;
 }
 
 export async function query(text, params = []) {
   const db = getPool();
-  return db.query(text, params);
+  try {
+    return await db.query(text, params);
+  } catch (err) {
+    if (err?.code === '42P01') {
+      schemaReadyPromise = null;
+    }
+    throw err;
+  }
 }
 
 export async function withTransaction(callback) {

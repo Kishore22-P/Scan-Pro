@@ -15,11 +15,11 @@
     "@neondatabase/serverless": "^0.10.4",
     "@vercel/blob": "^2.9.0",
     "firebase-admin": "^13.0.2",
-    "jose": "^5.9.6"
+    "jose": "^5.9.6",
+    "pg": "^8.23.1"
   },
   "devDependencies": {
     "jspdf": "^2.5.2",
-    "pdf-lib": "^1.17.1",
-    "pg": "^8.23.1"
+    "pdf-lib": "^1.17.1"
   }
 }

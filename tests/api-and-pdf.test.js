@@ -12,6 +12,8 @@ import {
   validateCategory
 } from '../api/_lib/validate.js';
 import { extractBearerToken } from '../api/_lib/auth.js';
+import { ensureSchemaReady } from '../api/_lib/db.js';
+import { SCHEMA_STATEMENTS } from '../api/_lib/schema-sql.js';
 
 import authHandler from '../api/auth.js';
 import documentsHandler from '../api/documents.js';
@@ -147,8 +149,69 @@ test('handleApiError surfaces 503 setup errors and masks unexpected 500 errors',
   assert.equal(resSchema.statusCode, 503);
   assert.equal(resSchema.getJson().error, 'DB_SCHEMA_MISSING');
 
+  const resTimeout = createMockRes();
+  handleApiError(resTimeout, { code: 'ETIMEDOUT', message: 'connect ETIMEDOUT' });
+  assert.equal(resTimeout.statusCode, 503);
+  assert.equal(resTimeout.getJson().error, 'DB_CONNECTION_ERROR');
+
+  const resInit = createMockRes();
+  handleApiError(resInit, { code: 'DB_SCHEMA_INIT_ERROR', pgCode: '42501', message: 'permission denied' });
+  assert.equal(resInit.statusCode, 503);
+  assert.equal(resInit.getJson().error, 'DB_SCHEMA_INIT_ERROR');
+
   const res500 = createMockRes();
   handleApiError(res500, new Error('secret stack details'));
   assert.equal(res500.statusCode, 500);
   assert.equal(res500.getJson().message, 'Internal server error');
+});
+
+test('bundled schema SQL covers all core tables and ensureSchemaReady tolerates extension failure', async () => {
+  const combined = SCHEMA_STATEMENTS.join('\n');
+  for (const tbl of [
+    'users',
+    'folders',
+    'documents',
+    'document_pages',
+    'favourites',
+    'document_tags',
+    'reminders',
+    'scan_history',
+    'document_activity'
+  ]) {
+    assert.match(combined, new RegExp(`CREATE TABLE IF NOT EXISTS ${tbl}\\b`));
+  }
+
+  const executed = [];
+  let released = false;
+  const mockDb = {
+    async query(sql) {
+      executed.push(sql);
+      return { rows: [{ users_tbl: null, activity_tbl: null }] };
+    },
+    async connect() {
+      return {
+        async query(sql) {
+          executed.push(sql);
+          if (sql.includes('CREATE EXTENSION')) {
+            const err = new Error('permission denied to create extension');
+            err.code = '42501';
+            throw err;
+          }
+          if (sql.includes('to_regclass')) {
+            return { rows: [{ users_tbl: null, activity_tbl: null }] };
+          }
+          return { rows: [] };
+        },
+        release() {
+          released = true;
+        }
+      };
+    }
+  };
+
+  await ensureSchemaReady(mockDb, { bypassCache: true });
+  assert.equal(released, true);
+  assert.equal(executed.some((s) => s.includes('pg_advisory_xact_lock')), true);
+  assert.equal(executed.some((s) => s.includes('ROLLBACK TO SAVEPOINT sp_optional_ext')), true);
+  assert.equal(executed.includes('COMMIT'), true);
 });

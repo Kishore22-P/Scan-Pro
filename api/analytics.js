@@ -125,7 +125,7 @@ export default async function handler(req, res) {
     return sendJson(res, 200, {
       stats: {
         ...statsRes.rows[0],
-        storage_quota_bytes: user.storage_quota_bytes
+        storage_quota_bytes: user?.storage_quota_bytes ?? 5368709120
       },
       byCategory: categoryRes.rows,
       pdfVsImages: typeRes.rows,
