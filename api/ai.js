@@ -18,18 +18,34 @@ import {
 
 const AI_DISCLAIMER = 'AI and OCR results may contain errors and should be verified against the original document.';
 
+const GEMINI_KEY_ENV_CANDIDATES = [
+  'GEMINI_API_KEY',
+  'GOOGLE_API_KEY',
+  'GOOGLE_GENERATIVE_AI_API_KEY',
+  'GOOGLE_GEMINI_API_KEY',
+  'GEMINI_KEY',
+  'NEXT_PUBLIC_GEMINI_API_KEY',
+  'VITE_GEMINI_API_KEY'
+];
+
 function getGeminiClient() {
-  const apiKey =
-    process.env.GEMINI_API_KEY ||
-    process.env.GOOGLE_API_KEY ||
-    process.env.GOOGLE_GENERATIVE_AI_API_KEY;
-  if (!apiKey || !apiKey.trim()) {
-    const err = new Error('Gemini API key (GEMINI_API_KEY) is not configured on the server.');
+  let apiKey = '';
+  for (const envName of GEMINI_KEY_ENV_CANDIDATES) {
+    const val = process.env[envName];
+    if (typeof val === 'string' && val.trim()) {
+      apiKey = val.trim();
+      break;
+    }
+  }
+  if (!apiKey) {
+    const err = new Error(
+      'Gemini API key (GEMINI_API_KEY) is not configured on this deployment. Add GEMINI_API_KEY for Production in Vercel Settings -> Environment Variables and redeploy.'
+    );
     err.statusCode = 503;
     err.code = 'AI_NOT_CONFIGURED';
     throw err;
   }
-  return new GoogleGenAI({ apiKey: apiKey.trim() });
+  return new GoogleGenAI({ apiKey });
 }
 
 async function generateGeminiContent(ai, request) {
