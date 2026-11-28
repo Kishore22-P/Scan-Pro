@@ -14,6 +14,7 @@ import {
 import { extractBearerToken } from '../api/_lib/auth.js';
 import { ensureSchemaReady } from '../api/_lib/db.js';
 import { SCHEMA_STATEMENTS } from '../api/_lib/schema-sql.js';
+import { getActiveStorageProvider } from '../api/_lib/storage.js';
 
 import authHandler from '../api/auth.js';
 import documentsHandler from '../api/documents.js';
@@ -222,4 +223,36 @@ test('bundled schema SQL covers all core tables in scanpro schema and ensureSche
   assert.equal(executed.some((s) => s.includes('pg_advisory_xact_lock')), true);
   assert.equal(executed.some((s) => s.includes('ROLLBACK TO SAVEPOINT sp_optional_ext')), true);
   assert.equal(executed.includes('COMMIT'), true);
+});
+
+test('getActiveStorageProvider detects BLOB_STORE_ID, custom Blob tokens, and legacy tokens', () => {
+  const saved = {
+    BLOB_STORE_ID: process.env.BLOB_STORE_ID,
+    BLOB_READ_WRITE_TOKEN: process.env.BLOB_READ_WRITE_TOKEN,
+    SCANPRO_READ_WRITE_TOKEN: process.env.SCANPRO_READ_WRITE_TOKEN,
+    FIREBASE_SERVICE_ACCOUNT: process.env.FIREBASE_SERVICE_ACCOUNT,
+    VERCEL: process.env.VERCEL
+  };
+
+  try {
+    delete process.env.BLOB_STORE_ID;
+    delete process.env.BLOB_READ_WRITE_TOKEN;
+    delete process.env.SCANPRO_READ_WRITE_TOKEN;
+    delete process.env.FIREBASE_SERVICE_ACCOUNT;
+    process.env.VERCEL = '1';
+
+    assert.equal(getActiveStorageProvider(), null);
+
+    process.env.BLOB_STORE_ID = 'store_abc123';
+    assert.equal(getActiveStorageProvider(), 'vercel-blob');
+
+    delete process.env.BLOB_STORE_ID;
+    process.env.SCANPRO_READ_WRITE_TOKEN = 'vercel_blob_rw_abc_123';
+    assert.equal(getActiveStorageProvider(), 'vercel-blob');
+  } finally {
+    for (const [k, v] of Object.entries(saved)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  }
 });

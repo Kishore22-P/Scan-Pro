@@ -12,8 +12,65 @@ import crypto from 'node:crypto';
 
 const LOCAL_STORAGE_ROOT = path.resolve(process.cwd(), '.local_storage');
 
+function findReadWriteBlobToken() {
+  if (process.env.BLOB_READ_WRITE_TOKEN) {
+    return process.env.BLOB_READ_WRITE_TOKEN.trim();
+  }
+  for (const [key, value] of Object.entries(process.env)) {
+    if (
+      key.endsWith('_READ_WRITE_TOKEN') &&
+      typeof value === 'string' &&
+      value.trim().startsWith('vercel_blob_rw_')
+    ) {
+      return value.trim();
+    }
+  }
+  return null;
+}
+
+function findBlobStoreId() {
+  if (process.env.BLOB_STORE_ID) {
+    return process.env.BLOB_STORE_ID.trim();
+  }
+  for (const [key, value] of Object.entries(process.env)) {
+    if (
+      key.endsWith('_BLOB_STORE_ID') &&
+      typeof value === 'string' &&
+      value.trim()
+    ) {
+      return value.trim();
+    }
+  }
+  return null;
+}
+
+function getVercelBlobAuthOptions() {
+  const token = findReadWriteBlobToken();
+  if (token) return { token };
+  const storeId = findBlobStoreId();
+  if (storeId) return { storeId };
+  return {};
+}
+
+function rethrowStorageError(err) {
+  if (!err?.statusCode) {
+    const msg = err?.message || '';
+    if (/No blob credentials found|BLOB_READ_WRITE_TOKEN|BLOB_STORE_ID|OIDC/i.test(msg)) {
+      err.statusCode = 503;
+      err.code = 'STORAGE_NOT_CONFIGURED';
+    } else if (err?.name?.startsWith('Blob')) {
+      err.statusCode =
+        err.name === 'BlobNotFoundError' ? 404
+        : err.name === 'BlobFileTooLargeError' ? 413
+        : 503;
+      err.code = err.name;
+    }
+  }
+  throw err;
+}
+
 export function getActiveStorageProvider() {
-  if (process.env.BLOB_READ_WRITE_TOKEN) return 'vercel-blob';
+  if (findReadWriteBlobToken() || findBlobStoreId()) return 'vercel-blob';
   if (process.env.FIREBASE_SERVICE_ACCOUNT) return 'firebase-storage';
   if (!process.env.VERCEL && process.env.NODE_ENV !== 'production') return 'local-dev';
   return null;
@@ -23,7 +80,7 @@ export async function uploadDocumentObject({ firebaseUid, buffer, extension, mim
   const provider = getActiveStorageProvider();
   if (!provider) {
     const err = new Error(
-      'Cloud object storage is not configured. Set BLOB_READ_WRITE_TOKEN or FIREBASE_SERVICE_ACCOUNT.'
+      'Cloud object storage is not configured. Connect a Vercel Blob store (BLOB_STORE_ID / BLOB_READ_WRITE_TOKEN) or set FIREBASE_SERVICE_ACCOUNT.'
     );
     err.statusCode = 503;
     err.code = 'STORAGE_NOT_CONFIGURED';
@@ -35,22 +92,29 @@ export async function uploadDocumentObject({ firebaseUid, buffer, extension, mim
   const storageKey = `users/${firebaseUid}/${objectId}.${safeExt}`;
 
   if (provider === 'vercel-blob') {
+    const blobAuth = getVercelBlobAuthOptions();
     let blob;
     try {
       blob = await put(storageKey, buffer, {
+        ...blobAuth,
         access: 'private',
         addRandomSuffix: true,
         contentType: mimeType
       });
     } catch (err) {
       if (err?.name === 'BlobAccessError' || /public/i.test(err?.message || '')) {
-        blob = await put(storageKey, buffer, {
-          access: 'public',
-          addRandomSuffix: true,
-          contentType: mimeType
-        });
+        try {
+          blob = await put(storageKey, buffer, {
+            ...blobAuth,
+            access: 'public',
+            addRandomSuffix: true,
+            contentType: mimeType
+          });
+        } catch (fallbackErr) {
+          rethrowStorageError(fallbackErr);
+        }
       } else {
-        throw err;
+        rethrowStorageError(err);
       }
     }
     return {
@@ -93,15 +157,20 @@ export async function uploadDocumentObject({ firebaseUid, buffer, extension, mim
 
 export async function downloadDocumentObject({ storageProvider, storageKey, storageUrl }) {
   if (storageProvider === 'vercel-blob') {
+    const blobAuth = getVercelBlobAuthOptions();
     const target = storageUrl || storageKey;
     let res;
     try {
-      res = await get(target, { access: 'private' });
+      res = await get(target, { ...blobAuth, access: 'private' });
     } catch (err) {
       if (err?.name === 'BlobAccessError' || /public/i.test(err?.message || '')) {
-        res = await get(target, { access: 'public' });
+        try {
+          res = await get(target, { ...blobAuth, access: 'public' });
+        } catch (fallbackErr) {
+          rethrowStorageError(fallbackErr);
+        }
       } else {
-        throw err;
+        rethrowStorageError(err);
       }
     }
     if (!res || res.statusCode !== 200 || !res.stream) {
@@ -145,7 +214,7 @@ export async function downloadDocumentObject({ storageProvider, storageKey, stor
 export async function deleteDocumentObject({ storageProvider, storageKey, storageUrl }) {
   try {
     if (storageProvider === 'vercel-blob' && storageUrl) {
-      await del(storageUrl);
+      await del(storageUrl, getVercelBlobAuthOptions());
     } else if (storageProvider === 'firebase-storage' && storageKey) {
       const fbAdmin = getFirebaseAdmin();
       if (fbAdmin) {
