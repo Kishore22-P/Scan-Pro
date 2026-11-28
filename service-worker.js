@@ -2,7 +2,7 @@
  * SCAN PRO Service Worker — Offline App Shell + Background Sync Trigger
  */
 
-const CACHE_NAME = 'scan-pro-shell-v13';
+const CACHE_NAME = 'scan-pro-shell-v14';
 
 const APP_SHELL = [
   './',

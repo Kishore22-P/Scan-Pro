@@ -30,11 +30,14 @@ CREATE TABLE IF NOT EXISTS scanpro.users (
     storage_quota_bytes BIGINT NOT NULL DEFAULT 5368709120, -- 5 GB default quota
     notifications_enabled BOOLEAN NOT NULL DEFAULT TRUE,
     theme_preference TEXT NOT NULL DEFAULT 'light' CHECK (theme_preference IN ('light', 'dark')),
+    gemini_api_key_enc TEXT,
     last_login_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     deleted_at TIMESTAMPTZ
 );
+
+ALTER TABLE scanpro.users ADD COLUMN IF NOT EXISTS gemini_api_key_enc TEXT;
 
 CREATE INDEX IF NOT EXISTS idx_users_firebase_uid ON scanpro.users(firebase_uid);
 CREATE INDEX IF NOT EXISTS idx_users_email ON scanpro.users(LOWER(email));

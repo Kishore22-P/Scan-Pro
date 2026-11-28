@@ -58,47 +58,119 @@ export async function initAiAssistantPage() {
   const keyInput = document.getElementById('personalGeminiKeyInput');
   const saveKeyBtn = document.getElementById('savePersonalGeminiKeyBtn');
   const clearKeyBtn = document.getElementById('clearPersonalGeminiKeyBtn');
+  const keyConnectedBar = document.getElementById('aiKeyConnectedBar');
+  const keyStatusText = document.getElementById('aiKeyStatusText');
+  const changeKeyBtn = document.getElementById('changePersonalGeminiKeyBtn');
 
   let docs = [];
 
-  function revealKeySetup(focusInput = false) {
-    keySetupCard?.classList.remove('hidden');
-    if (keyInput && !keyInput.value) {
-      keyInput.value = getPersonalGeminiKey();
+  function showConnectedBar(keyHint) {
+    keySetupCard?.classList.add('hidden');
+    if (keyConnectedBar) {
+      keyConnectedBar.classList.remove('hidden');
+      if (keyStatusText) {
+        keyStatusText.textContent = keyHint
+          ? `Gemini AI connected (${keyHint})`
+          : 'Gemini AI connected to your account';
+      }
     }
-    if (focusInput) keyInput?.focus();
   }
 
-  saveKeyBtn?.addEventListener('click', () => {
-    const val = normalizeGeminiKey(keyInput?.value || '');
-    if (val.length < 20 || /\s/.test(val)) {
-      return showToast('Enter a valid Gemini API key (starts with AIza...)', 'warning');
-    }
-    if (keyInput) keyInput.value = val;
-    try {
-      localStorage.setItem(PERSONAL_GEMINI_KEY_STORAGE, val);
-    } catch {
-      return showToast('Could not save key in browser storage', 'error');
-    }
-    showToast('Gemini API key saved in this browser! You can use AI now.', 'success');
-  });
-
-  clearKeyBtn?.addEventListener('click', () => {
+  function clearBrowserKeyCache() {
     try {
       localStorage.removeItem(PERSONAL_GEMINI_KEY_STORAGE);
     } catch {
       // Ignore storage error
     }
     if (keyInput) keyInput.value = '';
-    showToast('Personal Gemini API key cleared', 'info');
+  }
+
+  function revealKeySetup(focusInput = false) {
+    keySetupCard?.classList.remove('hidden');
+    keyConnectedBar?.classList.add('hidden');
+    if (focusInput) keyInput?.focus();
+  }
+
+  async function persistKeyOnServer(rawKey, { silent = false } = {}) {
+    const val = normalizeGeminiKey(rawKey);
+    if (val.length < 20 || /\s/.test(val)) {
+      if (!silent) showToast('Enter a valid Gemini API key (starts with AIza...)', 'warning');
+      return false;
+    }
+    if (saveKeyBtn) {
+      saveKeyBtn.disabled = true;
+      saveKeyBtn.textContent = 'Saving...';
+    }
+    try {
+      const res = await apiFetch('api/ai', {
+        method: 'POST',
+        body: { action: 'saveKey', apiKey: val }
+      });
+      clearBrowserKeyCache();
+      showConnectedBar(res?.keyHint || null);
+      if (!silent) {
+        showToast('Gemini API key saved to your account for all future analyses!', 'success');
+      }
+      return true;
+    } catch (err) {
+      if (!silent) showToast(err.message || 'Could not save Gemini API key', 'error');
+      return false;
+    } finally {
+      if (saveKeyBtn) {
+        saveKeyBtn.disabled = false;
+        saveKeyBtn.textContent = 'Save Key';
+      }
+    }
+  }
+
+  saveKeyBtn?.addEventListener('click', () => {
+    persistKeyOnServer(keyInput?.value || '');
+  });
+
+  changeKeyBtn?.addEventListener('click', () => {
+    revealKeySetup(true);
+  });
+
+  clearKeyBtn?.addEventListener('click', async () => {
+    clearBrowserKeyCache();
+    try {
+      const res = await apiFetch('api/ai', {
+        method: 'POST',
+        body: { action: 'clearKey' }
+      });
+      if (!res?.configured) {
+        revealKeySetup(false);
+      } else {
+        keySetupCard?.classList.add('hidden');
+      }
+      showToast('Personal Gemini API key removed from your account', 'info');
+    } catch (err) {
+      showToast(err.message || 'Could not clear key', 'error');
+    }
   });
 
   async function checkAiConfig() {
     try {
       const status = await apiFetch('api/ai');
-      if (!status?.serverConfigured) {
-        revealKeySetup(false);
+      if (status?.configured) {
+        clearBrowserKeyCache();
+        if (!status.serverConfigured && status.userKeyConfigured) {
+          showConnectedBar(status.keyHint);
+        } else {
+          keySetupCard?.classList.add('hidden');
+          keyConnectedBar?.classList.add('hidden');
+        }
+        return;
       }
+
+      // Auto-migrate any previously saved browser key into user's PostgreSQL account so it never asks again
+      const legacyLocalKey = getPersonalGeminiKey();
+      if (legacyLocalKey.length >= 20) {
+        const migrated = await persistKeyOnServer(legacyLocalKey, { silent: true });
+        if (migrated) return;
+      }
+
+      revealKeySetup(false);
     } catch {
       // Non-blocking
     }
@@ -194,6 +266,9 @@ export async function initAiAssistantPage() {
         headers: buildAiHeaders(keyInput),
         body: { action: 'analyze', documentId: docId }
       });
+      if (!keySetupCard?.classList.contains('hidden')) {
+        checkAiConfig();
+      }
       const a = res.analysis;
       const doc = docs.find((d) => d.id === docId);
 
@@ -303,6 +378,9 @@ export async function initAiAssistantPage() {
           question: q
         }
       });
+      if (!keySetupCard?.classList.contains('hidden')) {
+        checkAiConfig();
+      }
       const sourceNames = res.sources?.length
         ? `\n\nSources: ${res.sources.map((s) => s.title).join(', ')}`
         : '';

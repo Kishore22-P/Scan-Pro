@@ -23,6 +23,8 @@ import uploadHandler from '../api/upload.js';
 import remindersHandler from '../api/reminders.js';
 import analyticsHandler from '../api/analytics.js';
 import aiHandler, {
+  decryptUserApiKey,
+  encryptUserApiKey,
   normalizeGeminiApiKey,
   parseGeminiSdkError,
   resolveServerGeminiKey
@@ -300,6 +302,13 @@ test('resolveServerGeminiKey checks primary and alias env vars cleanly', () => {
     assert.equal(parsed.status, 404);
     assert.equal(parsed.googleStatus, 'NOT_FOUND');
     assert.match(parsed.googleMessage, /not found/);
+
+    const sampleKey = 'AIzaSyTestRoundTripKey_1234567890';
+    const encrypted = encryptUserApiKey(sampleKey);
+    assert.equal(encrypted.startsWith('v1:'), true);
+    assert.equal(encrypted.includes(sampleKey), false);
+    assert.equal(decryptUserApiKey(encrypted), sampleKey);
+    assert.equal(decryptUserApiKey(`${encrypted}tamper`), '');
   } finally {
     for (const [k, v] of Object.entries(saved)) {
       if (v === undefined) delete process.env[k];

@@ -3,6 +3,7 @@
  * Supports: analyze (categorize, smart naming, summary, expiry detection, tags) and Q&A.
  */
 
+import crypto from 'node:crypto';
 import { GoogleGenAI } from '@google/genai';
 import { verifyFirebaseToken } from './_lib/auth.js';
 import { ensureUserRecord, query } from './_lib/db.js';
@@ -52,32 +53,133 @@ export function resolveServerGeminiKey() {
   return '';
 }
 
-function getGeminiClient(req) {
-  let apiKey = resolveServerGeminiKey();
+function getUserSecretCipherKey() {
+  const seed =
+    process.env.AI_KEY_ENCRYPTION_SECRET ||
+    process.env.BLOB_STORE_ID ||
+    process.env.FIREBASE_PROJECT_ID ||
+    'scanpro-2f346';
+  return crypto.createHash('sha256').update(`scanpro:gemini-key:v1:${seed}`).digest();
+}
 
-  if (!apiKey) {
-    const headerKey = req?.headers?.['x-gemini-api-key'] || req?.headers?.['X-Gemini-Api-Key'];
-    if (typeof headerKey === 'string' && headerKey.trim()) {
-      const candidate = normalizeGeminiApiKey(headerKey);
-      if (!/^[\x21-\x7E]{20,240}$/.test(candidate)) {
-        const err = new Error('Provided Gemini API key format is invalid. Paste only your Gemini API key (starts with AIza...).');
-        err.statusCode = 400;
-        err.code = 'INVALID_API_KEY';
-        throw err;
-      }
-      apiKey = candidate;
-    }
-  }
+export function encryptUserApiKey(plainKey) {
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', getUserSecretCipherKey(), iv);
+  const encrypted = Buffer.concat([cipher.update(plainKey, 'utf8'), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return `v1:${iv.toString('base64')}:${tag.toString('base64')}:${encrypted.toString('base64')}`;
+}
 
-  if (!apiKey) {
-    const err = new Error(
-      'Gemini API key (GEMINI_API_KEY) is not configured on this deployment. Add GEMINI_API_KEY in Vercel Settings -> Environment Variables + Redeploy, or paste your personal key above.'
+export function decryptUserApiKey(payload) {
+  if (typeof payload !== 'string' || !payload.startsWith('v1:')) return '';
+  const parts = payload.split(':');
+  if (parts.length !== 4) return '';
+  try {
+    const [, ivB64, tagB64, dataB64] = parts;
+    const decipher = crypto.createDecipheriv(
+      'aes-256-gcm',
+      getUserSecretCipherKey(),
+      Buffer.from(ivB64, 'base64')
     );
-    err.statusCode = 503;
-    err.code = 'AI_NOT_CONFIGURED';
+    decipher.setAuthTag(Buffer.from(tagB64, 'base64'));
+    const decrypted = Buffer.concat([
+      decipher.update(Buffer.from(dataB64, 'base64')),
+      decipher.final()
+    ]);
+    return decrypted.toString('utf8');
+  } catch {
+    return '';
+  }
+}
+
+async function getSavedUserGeminiKey(firebaseUid) {
+  const res = await query(
+    `SELECT gemini_api_key_enc
+     FROM scanpro.users
+     WHERE firebase_uid = $1 AND deleted_at IS NULL`,
+    [firebaseUid]
+  );
+  const enc = res.rows?.[0]?.gemini_api_key_enc;
+  return enc ? normalizeGeminiApiKey(decryptUserApiKey(enc)) : '';
+}
+
+async function saveUserGeminiKey(firebaseUid, plainKey) {
+  const encrypted = encryptUserApiKey(plainKey);
+  await query(
+    `UPDATE scanpro.users
+     SET gemini_api_key_enc = $1
+     WHERE firebase_uid = $2 AND deleted_at IS NULL`,
+    [encrypted, firebaseUid]
+  );
+}
+
+async function verifyGeminiApiKeyRemote(apiKey) {
+  try {
+    const resp = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=1', {
+      headers: { 'x-goog-api-key': apiKey }
+    });
+    if (resp.ok) return;
+    let bodyText = '';
+    try {
+      bodyText = await resp.text();
+    } catch {
+      // Ignore body read error
+    }
+    const parsed = parseGeminiSdkError({ status: resp.status, message: bodyText });
+    if (
+      resp.status === 400 ||
+      resp.status === 401 ||
+      resp.status === 403 ||
+      /API_KEY_INVALID|API key not valid|API key expired|PERMISSION_DENIED|UNAUTHENTICATED/i.test(
+        `${parsed.googleStatus} ${parsed.googleMessage}`
+      )
+    ) {
+      throw classifyGeminiFailure({
+        status: resp.status === 400 ? 401 : resp.status,
+        googleStatus: parsed.googleStatus,
+        googleMessage: parsed.googleMessage || 'API key rejected by Google AI.'
+      });
+    }
+  } catch (err) {
+    if (err?.statusCode) throw err;
+    // Allow saving on transient network glitches during validation
+  }
+}
+
+function validateAndNormalizeCandidateKey(raw) {
+  const candidate = normalizeGeminiApiKey(raw);
+  if (!/^[\x21-\x7E]{20,240}$/.test(candidate)) {
+    const err = new Error('Provided Gemini API key format is invalid. Paste only your Gemini API key (starts with AIza...).');
+    err.statusCode = 400;
+    err.code = 'INVALID_API_KEY';
     throw err;
   }
-  return { ai: new GoogleGenAI({ apiKey }), apiKey };
+  return candidate;
+}
+
+async function getGeminiClient(req, firebaseUid) {
+  const serverKey = resolveServerGeminiKey();
+  if (serverKey) {
+    return { ai: new GoogleGenAI({ apiKey: serverKey }), apiKey: serverKey, shouldPersist: false };
+  }
+
+  const storedUserKey = await getSavedUserGeminiKey(firebaseUid);
+  if (storedUserKey) {
+    return { ai: new GoogleGenAI({ apiKey: storedUserKey }), apiKey: storedUserKey, shouldPersist: false };
+  }
+
+  const headerKey = req?.headers?.['x-gemini-api-key'] || req?.headers?.['X-Gemini-Api-Key'];
+  if (typeof headerKey === 'string' && headerKey.trim()) {
+    const candidate = validateAndNormalizeCandidateKey(headerKey);
+    return { ai: new GoogleGenAI({ apiKey: candidate }), apiKey: candidate, shouldPersist: true };
+  }
+
+  const err = new Error(
+    'Gemini API key is not configured yet. Paste your Gemini API key once in AI Assistant to enable all future AI analyses.'
+  );
+  err.statusCode = 503;
+  err.code = 'AI_NOT_CONFIGURED';
+  throw err;
 }
 
 const FALLBACK_GEMINI_MODELS = [
@@ -238,8 +340,20 @@ export default async function handler(req, res) {
     const authUser = await verifyFirebaseToken(req);
 
     if (req.method === 'GET') {
+      const serverConfigured = Boolean(resolveServerGeminiKey());
+      let userKeyConfigured = false;
+      let keyHint = null;
+      if (!serverConfigured) {
+        await ensureUserRecord(authUser);
+        const saved = await getSavedUserGeminiKey(authUser.uid);
+        userKeyConfigured = Boolean(saved);
+        keyHint = saved ? `••••${saved.slice(-4)}` : null;
+      }
       return sendJson(res, 200, {
-        serverConfigured: Boolean(resolveServerGeminiKey()),
+        configured: serverConfigured || userKeyConfigured,
+        serverConfigured,
+        userKeyConfigured,
+        keyHint,
         disclaimer: AI_DISCLAIMER
       });
     }
@@ -253,7 +367,39 @@ export default async function handler(req, res) {
     const body = await readJsonBody(req);
     const action = sanitizeString(body.action || 'analyze', 30);
 
-    const { ai, apiKey } = getGeminiClient(req);
+    if (action === 'saveKey') {
+      const rawKey =
+        typeof body.apiKey === 'string' && body.apiKey.trim()
+          ? body.apiKey
+          : req?.headers?.['x-gemini-api-key'] || req?.headers?.['X-Gemini-Api-Key'] || '';
+      const candidate = validateAndNormalizeCandidateKey(rawKey);
+      await verifyGeminiApiKeyRemote(candidate);
+      await saveUserGeminiKey(authUser.uid, candidate);
+      return sendJson(res, 200, {
+        saved: true,
+        configured: true,
+        userKeyConfigured: true,
+        keyHint: `••••${candidate.slice(-4)}`
+      });
+    }
+
+    if (action === 'clearKey') {
+      await query(
+        `UPDATE scanpro.users
+         SET gemini_api_key_enc = NULL
+         WHERE firebase_uid = $1 AND deleted_at IS NULL`,
+        [authUser.uid]
+      );
+      const serverConfigured = Boolean(resolveServerGeminiKey());
+      return sendJson(res, 200, {
+        cleared: true,
+        configured: serverConfigured,
+        serverConfigured,
+        userKeyConfigured: false
+      });
+    }
+
+    const { ai, apiKey, shouldPersist } = await getGeminiClient(req, authUser.uid);
     const preferredModel = process.env.GEMINI_MODEL || 'gemini-flash-latest';
 
     if (action === 'analyze') {
@@ -316,6 +462,10 @@ Return ONLY valid JSON with these exact keys:
           temperature: 0.2
         }
       });
+
+      if (shouldPersist) {
+        saveUserGeminiKey(authUser.uid, apiKey).catch(() => {});
+      }
 
       let parsed;
       try {
@@ -448,6 +598,10 @@ User Question: ${question}`;
         contents: prompt,
         config: { temperature: 0.2 }
       });
+
+      if (shouldPersist) {
+        saveUserGeminiKey(authUser.uid, apiKey).catch(() => {});
+      }
 
       return sendJson(res, 200, {
         answer: response.text || 'No response generated.',

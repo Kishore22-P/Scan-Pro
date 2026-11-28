@@ -32,13 +32,13 @@
             <section class="card">
               <h2 class="section-title" style="margin-bottom:12px;">Document Intelligence</h2>
               <div id="aiKeySetupCard" class="hidden" style="margin-bottom:14px;padding:12px;border-radius:12px;background:var(--bg-app);border:1px solid var(--border-color);">
-                <div style="font-size:0.82rem;font-weight:700;margin-bottom:4px;">Connect Gemini API Key</div>
+                <div style="font-size:0.82rem;font-weight:700;margin-bottom:4px;">Connect Gemini API Key (One-Time Setup)</div>
                 <p style="font-size:0.78rem;color:var(--text-muted);margin-bottom:8px;line-height:1.45;">
-                  Server <code>GEMINI_API_KEY</code> is not active on this deployment. Add it in Vercel Settings + Redeploy, or paste your Gemini key here (saved only in this browser):
+                  Enter your Gemini API key once below — it will be encrypted and remembered on your account for all future analyses.
                 </p>
                 <div style="display:flex;gap:8px;flex-wrap:wrap;">
                   <input type="password" id="personalGeminiKeyInput" class="form-control" style="flex:1;min-width:150px;" placeholder="Paste Gemini key (AIza...)" autocomplete="off" />
-                  <button type="button" id="savePersonalGeminiKeyBtn" class="btn btn-sm btn-primary">Save</button>
+                  <button type="button" id="savePersonalGeminiKeyBtn" class="btn btn-sm btn-primary">Save Key</button>
                   <button type="button" id="clearPersonalGeminiKeyBtn" class="btn btn-sm btn-secondary">Clear</button>
                 </div>
               </div>
@@ -49,6 +49,10 @@
               <div style="display:grid;gap:8px;">
                 <button type="button" id="aiRunOcrBtn" class="btn btn-secondary">Run OCR</button>
                 <button type="button" id="aiAnalyzeBtn" class="btn btn-primary">AI Analyze Document</button>
+              </div>
+              <div id="aiKeyConnectedBar" class="hidden" style="margin-top:10px;display:flex;align-items:center;justify-content:space-between;font-size:0.78rem;color:var(--text-muted);">
+                <span id="aiKeyStatusText">Gemini AI connected to your account</span>
+                <button type="button" id="changePersonalGeminiKeyBtn" class="btn btn-sm btn-secondary" style="padding:3px 10px;min-height:28px;font-size:0.74rem;">Change Key</button>
               </div>
               <div id="aiAnalysisResults" style="margin-top:16px;"></div>
             </section>

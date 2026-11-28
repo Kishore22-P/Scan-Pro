@@ -14,7 +14,15 @@ if (typeof dns.setDefaultResultOrder === 'function') {
 }
 
 const TABLE_CHECK_SQL =
-  `SELECT to_regclass('scanpro.users') AS users_tbl, to_regclass('scanpro.document_activity') AS activity_tbl`;
+  `SELECT
+     to_regclass('scanpro.users') AS users_tbl,
+     to_regclass('scanpro.document_activity') AS activity_tbl,
+     EXISTS (
+       SELECT 1 FROM information_schema.columns
+       WHERE table_schema = 'scanpro'
+         AND table_name = 'users'
+         AND column_name = 'gemini_api_key_enc'
+     ) AS has_ai_key_col`;
 
 const DB_CONNECTION_ERROR_CODES = new Set([
   '28P01',
@@ -42,7 +50,7 @@ let pool = null;
 let schemaReadyPromise = null;
 
 function hasAllCoreTables(row) {
-  return Boolean(row?.users_tbl && row?.activity_tbl);
+  return Boolean(row?.users_tbl && row?.activity_tbl && row?.has_ai_key_col);
 }
 
 function buildPoolConfig(connectionString) {
