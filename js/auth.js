@@ -77,29 +77,29 @@ export async function syncUserWithBackend(extra = {}) {
 }
 
 export async function loginWithEmail(email, password, remember = true) {
-  await persistenceReady;
   await setPersistence(auth, remember ? browserLocalPersistence : browserSessionPersistence).catch(() => {});
   const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
+  saveUserHint(cred.user);
   await syncUserWithBackend();
   return cred.user;
 }
 
 export async function registerWithEmail(fullName, email, password) {
-  await persistenceReady;
   await setPersistence(auth, browserLocalPersistence).catch(() => {});
   const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
   if (fullName.trim()) {
     await updateProfile(cred.user, { displayName: fullName.trim() });
   }
+  saveUserHint(cred.user);
   await syncUserWithBackend({ fullName: fullName.trim() });
   return cred.user;
 }
 
 export async function loginWithGoogle() {
-  await persistenceReady;
-  await setPersistence(auth, browserLocalPersistence).catch(() => {});
+  // Call signInWithPopup immediately inside the user gesture (no prior await)
   try {
     const cred = await signInWithPopup(auth, googleProvider);
+    saveUserHint(cred.user);
     await syncUserWithBackend({
       fullName: cred.user.displayName || '',
       photoUrl: cred.user.photoURL || null
@@ -228,6 +228,8 @@ export function mapAuthError(err) {
       return 'Too many failed attempts. Please wait a moment and try again.';
     case 'auth/network-request-failed':
       return 'Network error. Please check your internet connection.';
+    case 'auth/internal-error':
+      return 'Authentication service returned an internal error. Check that Google Sign-In has a support email saved in Firebase Console, disable ad-blockers/privacy shields for firebaseapp.com, or try Email & Password sign-in.';
     default:
       return err?.message || 'Authentication failed. Please try again.';
   }
