@@ -22,7 +22,7 @@ import foldersHandler from '../api/folders.js';
 import uploadHandler from '../api/upload.js';
 import remindersHandler from '../api/reminders.js';
 import analyticsHandler from '../api/analytics.js';
-import aiHandler from '../api/ai.js';
+import aiHandler, { resolveServerGeminiKey } from '../api/ai.js';
 
 function createMockRes() {
   const headers = {};
@@ -249,6 +249,35 @@ test('getActiveStorageProvider detects BLOB_STORE_ID, custom Blob tokens, and le
     delete process.env.BLOB_STORE_ID;
     process.env.SCANPRO_READ_WRITE_TOKEN = 'vercel_blob_rw_abc_123';
     assert.equal(getActiveStorageProvider(), 'vercel-blob');
+  } finally {
+    for (const [k, v] of Object.entries(saved)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  }
+});
+
+test('resolveServerGeminiKey checks primary and alias env vars cleanly', () => {
+  const keys = [
+    'GEMINI_API_KEY',
+    'GOOGLE_API_KEY',
+    'GOOGLE_GENERATIVE_AI_API_KEY',
+    'GOOGLE_GEMINI_API_KEY',
+    'GEMINI_KEY',
+    'NEXT_PUBLIC_GEMINI_API_KEY',
+    'VITE_GEMINI_API_KEY'
+  ];
+  const saved = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
+
+  try {
+    for (const k of keys) delete process.env[k];
+    assert.equal(resolveServerGeminiKey(), '');
+
+    process.env.GOOGLE_API_KEY = '  test-key-123  ';
+    assert.equal(resolveServerGeminiKey(), 'test-key-123');
+
+    process.env.GEMINI_API_KEY = 'primary-key-456';
+    assert.equal(resolveServerGeminiKey(), 'primary-key-456');
   } finally {
     for (const [k, v] of Object.entries(saved)) {
       if (v === undefined) delete process.env[k];

@@ -31,6 +31,17 @@
           <div style="display:flex;flex-direction:column;gap:18px;">
             <section class="card">
               <h2 class="section-title" style="margin-bottom:12px;">Document Intelligence</h2>
+              <div id="aiKeySetupCard" class="hidden" style="margin-bottom:14px;padding:12px;border-radius:12px;background:var(--bg-app);border:1px solid var(--border-color);">
+                <div style="font-size:0.82rem;font-weight:700;margin-bottom:4px;">Connect Gemini API Key</div>
+                <p style="font-size:0.78rem;color:var(--text-muted);margin-bottom:8px;line-height:1.45;">
+                  Server <code>GEMINI_API_KEY</code> is not active on this deployment. Add it in Vercel Settings + Redeploy, or paste your Gemini key here (saved only in this browser):
+                </p>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                  <input type="password" id="personalGeminiKeyInput" class="form-control" style="flex:1;min-width:150px;" placeholder="Paste Gemini key (AIza...)" autocomplete="off" />
+                  <button type="button" id="savePersonalGeminiKeyBtn" class="btn btn-sm btn-primary">Save</button>
+                  <button type="button" id="clearPersonalGeminiKeyBtn" class="btn btn-sm btn-secondary">Clear</button>
+                </div>
+              </div>
               <div class="form-group">
                 <label class="form-label" for="aiDocSelect">Target Document</label>
                 <select id="aiDocSelect" class="form-control"></select>

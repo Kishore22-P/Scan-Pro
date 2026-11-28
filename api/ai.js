@@ -28,18 +28,36 @@ const GEMINI_KEY_ENV_CANDIDATES = [
   'VITE_GEMINI_API_KEY'
 ];
 
-function getGeminiClient() {
-  let apiKey = '';
+export function resolveServerGeminiKey() {
   for (const envName of GEMINI_KEY_ENV_CANDIDATES) {
     const val = process.env[envName];
     if (typeof val === 'string' && val.trim()) {
-      apiKey = val.trim();
-      break;
+      return val.trim();
     }
   }
+  return '';
+}
+
+function getGeminiClient(req) {
+  let apiKey = resolveServerGeminiKey();
+
+  if (!apiKey) {
+    const headerKey = req?.headers?.['x-gemini-api-key'] || req?.headers?.['X-Gemini-Api-Key'];
+    if (typeof headerKey === 'string' && headerKey.trim()) {
+      const candidate = headerKey.trim();
+      if (!/^[A-Za-z0-9_\-]{20,240}$/.test(candidate)) {
+        const err = new Error('Provided Gemini API key format is invalid.');
+        err.statusCode = 400;
+        err.code = 'INVALID_API_KEY';
+        throw err;
+      }
+      apiKey = candidate;
+    }
+  }
+
   if (!apiKey) {
     const err = new Error(
-      'Gemini API key (GEMINI_API_KEY) is not configured on this deployment. Add GEMINI_API_KEY for Production in Vercel Settings -> Environment Variables and redeploy.'
+      'Gemini API key (GEMINI_API_KEY) is not configured on this deployment. Add GEMINI_API_KEY in Vercel Settings -> Environment Variables + Redeploy, or paste your personal key above.'
     );
     err.statusCode = 503;
     err.code = 'AI_NOT_CONFIGURED';
@@ -61,7 +79,7 @@ async function generateGeminiContent(ai, request) {
       throw wrapped;
     }
     if (status === 400 || status === 401 || status === 403 || /api.?key|permission_denied|unauthenticated/i.test(msg)) {
-      const wrapped = new Error('Invalid or unauthorized Gemini API key. Check GEMINI_API_KEY in Vercel Environment Variables.');
+      const wrapped = new Error('Invalid or unauthorized Gemini API key. Check your key in Vercel Environment Variables or AI Assistant settings.');
       wrapped.statusCode = 503;
       wrapped.code = 'AI_AUTH_ERROR';
       throw wrapped;
@@ -77,8 +95,16 @@ async function generateGeminiContent(ai, request) {
 export default async function handler(req, res) {
   try {
     const authUser = await verifyFirebaseToken(req);
+
+    if (req.method === 'GET') {
+      return sendJson(res, 200, {
+        serverConfigured: Boolean(resolveServerGeminiKey()),
+        disclaimer: AI_DISCLAIMER
+      });
+    }
+
     if (req.method !== 'POST') {
-      res.setHeader('Allow', 'POST');
+      res.setHeader('Allow', 'GET, POST');
       return sendJson(res, 405, { error: 'METHOD_NOT_ALLOWED', message: 'Method not allowed' });
     }
 
@@ -86,7 +112,7 @@ export default async function handler(req, res) {
     const body = await readJsonBody(req);
     const action = sanitizeString(body.action || 'analyze', 30);
 
-    const ai = getGeminiClient();
+    const ai = getGeminiClient(req);
     const model = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
 
     if (action === 'analyze') {

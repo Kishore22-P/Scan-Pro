@@ -7,6 +7,21 @@ import { apiDownloadBlob, apiFetch } from './api.js';
 import { ensurePdfJs, loadExternalScript, openDocumentPreviewModal } from './pdf-tools.js';
 import { CATEGORIES, escapeHtml, formatBytes, formatDate, showToast } from './ui.js';
 
+const PERSONAL_GEMINI_KEY_STORAGE = 'scanpro_gemini_api_key';
+
+function getPersonalGeminiKey() {
+  try {
+    return (localStorage.getItem(PERSONAL_GEMINI_KEY_STORAGE) || '').trim();
+  } catch {
+    return '';
+  }
+}
+
+function buildAiHeaders() {
+  const key = getPersonalGeminiKey();
+  return key ? { 'x-gemini-api-key': key } : {};
+}
+
 export async function initAiAssistantPage() {
   const docSelect = document.getElementById('aiDocSelect');
   const runOcrBtn = document.getElementById('aiRunOcrBtn');
@@ -17,8 +32,54 @@ export async function initAiAssistantPage() {
   const chatInput = document.getElementById('aiChatInput');
   const checkDupsBtn = document.getElementById('checkDuplicatesBtn');
   const dupsContainer = document.getElementById('duplicatesContainer');
+  const keySetupCard = document.getElementById('aiKeySetupCard');
+  const keyInput = document.getElementById('personalGeminiKeyInput');
+  const saveKeyBtn = document.getElementById('savePersonalGeminiKeyBtn');
+  const clearKeyBtn = document.getElementById('clearPersonalGeminiKeyBtn');
 
   let docs = [];
+
+  function revealKeySetup(focusInput = false) {
+    keySetupCard?.classList.remove('hidden');
+    if (keyInput && !keyInput.value) {
+      keyInput.value = getPersonalGeminiKey();
+    }
+    if (focusInput) keyInput?.focus();
+  }
+
+  saveKeyBtn?.addEventListener('click', () => {
+    const val = (keyInput?.value || '').trim();
+    if (val.length < 20) {
+      return showToast('Enter a valid Gemini API key (starts with AIza...)', 'warning');
+    }
+    try {
+      localStorage.setItem(PERSONAL_GEMINI_KEY_STORAGE, val);
+    } catch {
+      return showToast('Could not save key in browser storage', 'error');
+    }
+    showToast('Gemini API key saved in this browser! You can use AI now.', 'success');
+  });
+
+  clearKeyBtn?.addEventListener('click', () => {
+    try {
+      localStorage.removeItem(PERSONAL_GEMINI_KEY_STORAGE);
+    } catch {
+      // Ignore storage error
+    }
+    if (keyInput) keyInput.value = '';
+    showToast('Personal Gemini API key cleared', 'info');
+  });
+
+  async function checkAiConfig() {
+    try {
+      const status = await apiFetch('api/ai');
+      if (!status?.serverConfigured) {
+        revealKeySetup(false);
+      }
+    } catch {
+      // Non-blocking
+    }
+  }
 
   async function loadDocumentsList() {
     try {
@@ -107,6 +168,7 @@ export async function initAiAssistantPage() {
     try {
       const res = await apiFetch('api/ai', {
         method: 'POST',
+        headers: buildAiHeaders(),
         body: { action: 'analyze', documentId: docId }
       });
       const a = res.analysis;
@@ -190,6 +252,9 @@ export async function initAiAssistantPage() {
         showToast('Expiry reminder created!', 'success');
       });
     } catch (err) {
+      if (err?.code === 'AI_NOT_CONFIGURED' || err?.code === 'AI_AUTH_ERROR' || err?.code === 'INVALID_API_KEY') {
+        revealKeySetup(true);
+      }
       analysisBox.innerHTML = `<p style="color:var(--danger);">${escapeHtml(err.message)}</p>`;
     } finally {
       analyzeBtn.disabled = false;
@@ -208,6 +273,7 @@ export async function initAiAssistantPage() {
     try {
       const res = await apiFetch('api/ai', {
         method: 'POST',
+        headers: buildAiHeaders(),
         body: {
           action: 'qna',
           documentId: docSelect.value || undefined,
@@ -219,6 +285,9 @@ export async function initAiAssistantPage() {
         : '';
       loadingBubble.textContent = `${res.answer}${sourceNames}\n\n(${res.disclaimer})`;
     } catch (err) {
+      if (err?.code === 'AI_NOT_CONFIGURED' || err?.code === 'AI_AUTH_ERROR' || err?.code === 'INVALID_API_KEY') {
+        revealKeySetup(true);
+      }
       loadingBubble.textContent = `Error: ${err.message}`;
     }
   });
@@ -297,5 +366,5 @@ export async function initAiAssistantPage() {
     }
   });
 
-  await loadDocumentsList();
+  await Promise.all([loadDocumentsList(), checkAiConfig()]);
 }
