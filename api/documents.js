@@ -31,11 +31,11 @@ export default async function handler(req, res) {
           `SELECT d.id, d.title, d.original_filename, d.file_type, d.file_size,
                   d.file_hash, d.category, d.thumbnail_data, d.created_at,
                   f.name AS folder_name
-           FROM documents d
-           LEFT JOIN folders f ON f.id = d.folder_id
+           FROM scanpro.documents d
+           LEFT JOIN scanpro.folders f ON f.id = d.folder_id
            WHERE d.firebase_uid = $1 AND d.deleted_at IS NULL
              AND d.file_hash IN (
-               SELECT file_hash FROM documents
+               SELECT file_hash FROM scanpro.documents
                WHERE firebase_uid = $1 AND deleted_at IS NULL
                GROUP BY file_hash HAVING COUNT(*) > 1
              )
@@ -60,16 +60,16 @@ export default async function handler(req, res) {
                   d.last_opened_at, d.created_at, d.updated_at, d.deleted_at,
                   f.name AS folder_name,
                   EXISTS(
-                    SELECT 1 FROM favourites fav
+                    SELECT 1 FROM scanpro.favourites fav
                     WHERE fav.document_id = d.id AND fav.firebase_uid = $1
                   ) AS is_favourite,
                   COALESCE(
                     (SELECT ARRAY_AGG(dt.tag ORDER BY dt.created_at)
-                     FROM document_tags dt WHERE dt.document_id = d.id),
+                     FROM scanpro.document_tags dt WHERE dt.document_id = d.id),
                     ARRAY[]::text[]
                   ) AS tags
-           FROM documents d
-           LEFT JOIN folders f ON f.id = d.folder_id
+           FROM scanpro.documents d
+           LEFT JOIN scanpro.folders f ON f.id = d.folder_id
            WHERE d.id = $2 AND d.firebase_uid = $1`,
           [authUser.uid, docId]
         );
@@ -80,7 +80,7 @@ export default async function handler(req, res) {
 
         const pagesRes = await query(
           `SELECT id, page_number, rotation_degrees, filter_applied, ocr_text, width, height
-           FROM document_pages
+           FROM scanpro.document_pages
            WHERE document_id = $1 AND firebase_uid = $2 AND deleted_at IS NULL
            ORDER BY page_number ASC`,
           [docId, authUser.uid]
@@ -126,7 +126,7 @@ export default async function handler(req, res) {
 
       if (req.query?.favourite === '1') {
         conditions.push(
-          `EXISTS(SELECT 1 FROM favourites fav WHERE fav.document_id = d.id AND fav.firebase_uid = $1)`
+          `EXISTS(SELECT 1 FROM scanpro.favourites fav WHERE fav.document_id = d.id AND fav.firebase_uid = $1)`
         );
       }
 
@@ -156,7 +156,7 @@ export default async function handler(req, res) {
           OR d.extracted_text ILIKE $${idx}
           OR COALESCE(d.ai_summary, '') ILIKE $${idx}
           OR EXISTS(
-            SELECT 1 FROM document_tags dt
+            SELECT 1 FROM scanpro.document_tags dt
             WHERE dt.document_id = d.id AND dt.tag ILIKE $${idx}
           )
         )`);
@@ -186,16 +186,16 @@ export default async function handler(req, res) {
                d.is_encrypted, d.is_scanned, d.last_opened_at, d.created_at, d.updated_at, d.deleted_at,
                f.name AS folder_name,
                EXISTS(
-                 SELECT 1 FROM favourites fav
+                 SELECT 1 FROM scanpro.favourites fav
                  WHERE fav.document_id = d.id AND fav.firebase_uid = $1
                ) AS is_favourite,
                COALESCE(
                  (SELECT ARRAY_AGG(dt.tag ORDER BY dt.created_at)
-                  FROM document_tags dt WHERE dt.document_id = d.id),
+                  FROM scanpro.document_tags dt WHERE dt.document_id = d.id),
                  ARRAY[]::text[]
                ) AS tags
-        FROM documents d
-        LEFT JOIN folders f ON f.id = d.folder_id
+        FROM scanpro.documents d
+        LEFT JOIN scanpro.folders f ON f.id = d.folder_id
         WHERE ${conditions.join(' AND ')}
         ORDER BY ${orderBy}
         LIMIT $${idx++} OFFSET $${idx++}
@@ -214,7 +214,7 @@ export default async function handler(req, res) {
       }
 
       const origRes = await query(
-        `SELECT * FROM documents WHERE id = $1 AND firebase_uid = $2 AND deleted_at IS NULL`,
+        `SELECT * FROM scanpro.documents WHERE id = $1 AND firebase_uid = $2 AND deleted_at IS NULL`,
         [body.id, authUser.uid]
       );
       if (origRes.rowCount === 0) {
@@ -227,7 +227,7 @@ export default async function handler(req, res) {
         targetFolderId = null;
       } else if (body.folderId && isValidUuid(body.folderId)) {
         const fCheck = await query(
-          `SELECT id FROM folders WHERE id = $1 AND firebase_uid = $2 AND deleted_at IS NULL`,
+          `SELECT id FROM scanpro.folders WHERE id = $1 AND firebase_uid = $2 AND deleted_at IS NULL`,
           [body.folderId, authUser.uid]
         );
         if (fCheck.rowCount === 0) {
@@ -252,7 +252,7 @@ export default async function handler(req, res) {
 
       const copied = await withTransaction(async (client) => {
         const ins = await client.query(
-          `INSERT INTO documents (
+          `INSERT INTO scanpro.documents (
              user_id, firebase_uid, folder_id, title, original_filename,
              file_type, mime_type, file_size, page_count,
              storage_provider, storage_key, storage_url, thumbnail_data,
@@ -288,12 +288,12 @@ export default async function handler(req, res) {
         );
         const newDoc = ins.rows[0];
         await client.query(
-          `INSERT INTO document_tags (document_id, firebase_uid, tag)
-           SELECT $1, $2, tag FROM document_tags WHERE document_id = $3 AND firebase_uid = $2`,
+          `INSERT INTO scanpro.document_tags (document_id, firebase_uid, tag)
+           SELECT $1, $2, tag FROM scanpro.document_tags WHERE document_id = $3 AND firebase_uid = $2`,
           [newDoc.id, authUser.uid, orig.id]
         );
         await client.query(
-          `INSERT INTO document_activity (user_id, firebase_uid, document_id, action, details)
+          `INSERT INTO scanpro.document_activity (user_id, firebase_uid, document_id, action, details)
            VALUES ($1, $2, $3, 'copy', $4::jsonb)`,
           [user.id, authUser.uid, newDoc.id, JSON.stringify({ sourceDocumentId: orig.id })]
         );
@@ -312,7 +312,7 @@ export default async function handler(req, res) {
       }
 
       const existing = await query(
-        `SELECT id, title, deleted_at FROM documents WHERE id = $1 AND firebase_uid = $2`,
+        `SELECT id, title, deleted_at FROM scanpro.documents WHERE id = $1 AND firebase_uid = $2`,
         [docId, authUser.uid]
       );
       if (existing.rowCount === 0) {
@@ -322,11 +322,11 @@ export default async function handler(req, res) {
       const updated = await withTransaction(async (client) => {
         if (body.restore === true) {
           await client.query(
-            `UPDATE documents SET deleted_at = NULL WHERE id = $1 AND firebase_uid = $2`,
+            `UPDATE scanpro.documents SET deleted_at = NULL WHERE id = $1 AND firebase_uid = $2`,
             [docId, authUser.uid]
           );
           await client.query(
-            `INSERT INTO document_activity (user_id, firebase_uid, document_id, action, details)
+            `INSERT INTO scanpro.document_activity (user_id, firebase_uid, document_id, action, details)
              VALUES ($1, $2, $3, 'restore', '{}'::jsonb)`,
             [user.id, authUser.uid, docId]
           );
@@ -354,7 +354,7 @@ export default async function handler(req, res) {
             updates.push(`folder_id = NULL`);
           } else if (isValidUuid(body.folderId)) {
             const fCheck = await client.query(
-              `SELECT id FROM folders WHERE id = $1 AND firebase_uid = $2 AND deleted_at IS NULL`,
+              `SELECT id FROM scanpro.folders WHERE id = $1 AND firebase_uid = $2 AND deleted_at IS NULL`,
               [body.folderId, authUser.uid]
             );
             if (fCheck.rowCount === 0) {
@@ -383,7 +383,7 @@ export default async function handler(req, res) {
 
         if (updates.length > 0) {
           await client.query(
-            `UPDATE documents SET ${updates.join(', ')}
+            `UPDATE scanpro.documents SET ${updates.join(', ')}
              WHERE id = $1 AND firebase_uid = $2`,
             params
           );
@@ -392,12 +392,12 @@ export default async function handler(req, res) {
         if (Array.isArray(body.tags)) {
           const cleanTags = normalizeTags(body.tags);
           await client.query(
-            `DELETE FROM document_tags WHERE document_id = $1 AND firebase_uid = $2`,
+            `DELETE FROM scanpro.document_tags WHERE document_id = $1 AND firebase_uid = $2`,
             [docId, authUser.uid]
           );
           for (const tag of cleanTags) {
             await client.query(
-              `INSERT INTO document_tags (document_id, firebase_uid, tag)
+              `INSERT INTO scanpro.document_tags (document_id, firebase_uid, tag)
                VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`,
               [docId, authUser.uid, tag]
             );
@@ -407,18 +407,18 @@ export default async function handler(req, res) {
         if (typeof body.isFavourite === 'boolean') {
           if (body.isFavourite) {
             await client.query(
-              `INSERT INTO favourites (user_id, firebase_uid, document_id)
+              `INSERT INTO scanpro.favourites (user_id, firebase_uid, document_id)
                VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`,
               [user.id, authUser.uid, docId]
             );
           } else {
             await client.query(
-              `DELETE FROM favourites WHERE document_id = $1 AND firebase_uid = $2`,
+              `DELETE FROM scanpro.favourites WHERE document_id = $1 AND firebase_uid = $2`,
               [docId, authUser.uid]
             );
           }
           await client.query(
-            `INSERT INTO document_activity (user_id, firebase_uid, document_id, action, details)
+            `INSERT INTO scanpro.document_activity (user_id, firebase_uid, document_id, action, details)
              VALUES ($1, $2, $3, $4, '{}'::jsonb)`,
             [user.id, authUser.uid, docId, body.isFavourite ? 'favourite' : 'unfavourite']
           );
@@ -426,14 +426,14 @@ export default async function handler(req, res) {
 
         const refreshed = await client.query(
           `SELECT d.*, f.name AS folder_name,
-                  EXISTS(SELECT 1 FROM favourites fav WHERE fav.document_id = d.id AND fav.firebase_uid = $2) AS is_favourite,
+                  EXISTS(SELECT 1 FROM scanpro.favourites fav WHERE fav.document_id = d.id AND fav.firebase_uid = $2) AS is_favourite,
                   COALESCE(
                     (SELECT ARRAY_AGG(dt.tag ORDER BY dt.created_at)
-                     FROM document_tags dt WHERE dt.document_id = d.id),
+                     FROM scanpro.document_tags dt WHERE dt.document_id = d.id),
                     ARRAY[]::text[]
                   ) AS tags
-           FROM documents d
-           LEFT JOIN folders f ON f.id = d.folder_id
+           FROM scanpro.documents d
+           LEFT JOIN scanpro.folders f ON f.id = d.folder_id
            WHERE d.id = $1 AND d.firebase_uid = $2`,
           [docId, authUser.uid]
         );
@@ -454,7 +454,7 @@ export default async function handler(req, res) {
 
       if (permanent) {
         const resDoc = await query(
-          `DELETE FROM documents
+          `DELETE FROM scanpro.documents
            WHERE id = $1 AND firebase_uid = $2
            RETURNING id, title, storage_provider, storage_key, storage_url`,
           [docId, authUser.uid]
@@ -472,7 +472,7 @@ export default async function handler(req, res) {
       }
 
       const softRes = await query(
-        `UPDATE documents SET deleted_at = NOW()
+        `UPDATE scanpro.documents SET deleted_at = NOW()
          WHERE id = $1 AND firebase_uid = $2 AND deleted_at IS NULL
          RETURNING id, title`,
         [docId, authUser.uid]
@@ -481,7 +481,7 @@ export default async function handler(req, res) {
         return sendJson(res, 404, { error: 'NOT_FOUND', message: 'Document not found' });
       }
       await query(
-        `INSERT INTO document_activity (user_id, firebase_uid, document_id, action, details)
+        `INSERT INTO scanpro.document_activity (user_id, firebase_uid, document_id, action, details)
          VALUES ($1, $2, $3, 'delete', '{}'::jsonb)`,
         [user.id, authUser.uid, docId]
       ).catch(() => {});

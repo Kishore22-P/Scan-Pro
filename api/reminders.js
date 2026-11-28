@@ -28,8 +28,8 @@ export default async function handler(req, res) {
                 r.remind_at, r.expiry_date, r.status, r.notify_enabled,
                 r.notified_at, r.created_at, r.updated_at,
                 d.title AS document_title, d.file_type AS document_file_type, d.category AS document_category
-         FROM reminders r
-         LEFT JOIN documents d ON d.id = r.document_id AND d.deleted_at IS NULL
+         FROM scanpro.reminders r
+         LEFT JOIN scanpro.documents d ON d.id = r.document_id AND d.deleted_at IS NULL
          WHERE ${conditions.join(' AND ')}
          ORDER BY r.remind_at ASC`,
         [authUser.uid]
@@ -56,7 +56,7 @@ export default async function handler(req, res) {
       let documentId = null;
       if (body.documentId && isValidUuid(body.documentId)) {
         const docCheck = await query(
-          `SELECT id FROM documents WHERE id = $1 AND firebase_uid = $2 AND deleted_at IS NULL`,
+          `SELECT id FROM scanpro.documents WHERE id = $1 AND firebase_uid = $2 AND deleted_at IS NULL`,
           [body.documentId, authUser.uid]
         );
         if (docCheck.rowCount === 0) {
@@ -74,7 +74,7 @@ export default async function handler(req, res) {
       const notifyEnabled = body.notifyEnabled !== false;
 
       const result = await query(
-        `INSERT INTO reminders (
+        `INSERT INTO scanpro.reminders (
            user_id, firebase_uid, document_id, title, notes, reminder_type,
            remind_at, expiry_date, notify_enabled
          )
@@ -140,7 +140,7 @@ export default async function handler(req, res) {
       }
 
       const result = await query(
-        `UPDATE reminders SET ${updates.join(', ')}
+        `UPDATE scanpro.reminders SET ${updates.join(', ')}
          WHERE id = $1 AND firebase_uid = $2 AND deleted_at IS NULL
          RETURNING id, document_id, title, notes, reminder_type, remind_at, expiry_date,
                    status, notify_enabled, notified_at, created_at, updated_at`,
@@ -158,7 +158,7 @@ export default async function handler(req, res) {
         return sendJson(res, 400, { error: 'INVALID_ID', message: 'Valid reminder id is required' });
       }
       const result = await query(
-        `UPDATE reminders SET deleted_at = NOW()
+        `UPDATE scanpro.reminders SET deleted_at = NOW()
          WHERE id = $1 AND firebase_uid = $2 AND deleted_at IS NULL
          RETURNING id`,
         [reminderId, authUser.uid]

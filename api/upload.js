@@ -45,7 +45,7 @@ export default async function handler(req, res) {
       const result = await query(
         `SELECT id, title, original_filename, file_type, mime_type, file_size,
                 storage_provider, storage_key, storage_url
-         FROM documents
+         FROM scanpro.documents
          WHERE id = $1 AND firebase_uid = $2 AND deleted_at IS NULL`,
         [docId, authUser.uid]
       );
@@ -66,11 +66,11 @@ export default async function handler(req, res) {
 
       // Track last opened & activity asynchronously (non-blocking if logging fails)
       query(
-        `UPDATE documents SET last_opened_at = NOW() WHERE id = $1 AND firebase_uid = $2`,
+        `UPDATE scanpro.documents SET last_opened_at = NOW() WHERE id = $1 AND firebase_uid = $2`,
         [doc.id, authUser.uid]
       ).catch(() => {});
       query(
-        `INSERT INTO document_activity (user_id, firebase_uid, document_id, action, details)
+        `INSERT INTO scanpro.document_activity (user_id, firebase_uid, document_id, action, details)
          VALUES ($1, $2, $3, $4, $5::jsonb)`,
         [user.id, authUser.uid, doc.id, actionType, JSON.stringify({ title: doc.title })]
       ).catch(() => {});
@@ -122,7 +122,7 @@ export default async function handler(req, res) {
       const folderId = body.folderId && isValidUuid(body.folderId) ? body.folderId : null;
       if (folderId) {
         const folderRes = await query(
-          `SELECT id FROM folders WHERE id = $1 AND firebase_uid = $2 AND deleted_at IS NULL`,
+          `SELECT id FROM scanpro.folders WHERE id = $1 AND firebase_uid = $2 AND deleted_at IS NULL`,
           [folderId, authUser.uid]
         );
         if (folderRes.rowCount === 0) {
@@ -139,7 +139,7 @@ export default async function handler(req, res) {
       if (replaceDocId) {
         const existingRes = await query(
           `SELECT id, storage_provider, storage_key, storage_url
-           FROM documents
+           FROM scanpro.documents
            WHERE id = $1 AND firebase_uid = $2 AND deleted_at IS NULL`,
           [replaceDocId, authUser.uid]
         );
@@ -154,7 +154,7 @@ export default async function handler(req, res) {
       // Check for duplicate hashes owned by this user
       const dupRes = await query(
         `SELECT id, title, file_type, created_at
-         FROM documents
+         FROM scanpro.documents
          WHERE firebase_uid = $1 AND file_hash = $2 AND deleted_at IS NULL
            AND ($3::uuid IS NULL OR id <> $3::uuid)
          LIMIT 5`,
@@ -191,7 +191,7 @@ export default async function handler(req, res) {
 
         if (existingForReplace) {
           const upd = await client.query(
-            `UPDATE documents
+            `UPDATE scanpro.documents
              SET title = $1,
                  original_filename = $2,
                  file_type = $3,
@@ -228,13 +228,13 @@ export default async function handler(req, res) {
             ]
           );
           docRow = upd.rows[0];
-          await client.query(`DELETE FROM document_pages WHERE document_id = $1 AND firebase_uid = $2`, [
+          await client.query(`DELETE FROM scanpro.document_pages WHERE document_id = $1 AND firebase_uid = $2`, [
             docRow.id,
             authUser.uid
           ]);
         } else {
           const ins = await client.query(
-            `INSERT INTO documents (
+            `INSERT INTO scanpro.documents (
                user_id, firebase_uid, folder_id, title, original_filename,
                file_type, mime_type, file_size, page_count,
                storage_provider, storage_key, storage_url, thumbnail_data,
@@ -277,7 +277,7 @@ export default async function handler(req, res) {
           const p = pagesInput[i] || {};
           const rot = [0, 90, 180, 270].includes(Number(p.rotationDegrees)) ? Number(p.rotationDegrees) : 0;
           await client.query(
-            `INSERT INTO document_pages (document_id, firebase_uid, page_number, rotation_degrees, filter_applied, ocr_text, width, height)
+            `INSERT INTO scanpro.document_pages (document_id, firebase_uid, page_number, rotation_degrees, filter_applied, ocr_text, width, height)
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
             [
               docRow.id,
@@ -295,7 +295,7 @@ export default async function handler(req, res) {
         // Insert tags
         for (const tag of tags) {
           await client.query(
-            `INSERT INTO document_tags (document_id, firebase_uid, tag)
+            `INSERT INTO scanpro.document_tags (document_id, firebase_uid, tag)
              VALUES ($1, $2, $3)
              ON CONFLICT DO NOTHING`,
             [docRow.id, authUser.uid, tag]
@@ -306,7 +306,7 @@ export default async function handler(req, res) {
         if (isScanned) {
           const source = ['camera', 'upload', 'offline-sync'].includes(body.source) ? body.source : 'camera';
           await client.query(
-            `INSERT INTO scan_history (user_id, firebase_uid, document_id, pages_scanned, filter_used, ocr_performed, output_format, source, device_info)
+            `INSERT INTO scanpro.scan_history (user_id, firebase_uid, document_id, pages_scanned, filter_used, ocr_performed, output_format, source, device_info)
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
             [
               user.id,
@@ -324,7 +324,7 @@ export default async function handler(req, res) {
 
         // Document activity log
         await client.query(
-          `INSERT INTO document_activity (user_id, firebase_uid, document_id, action, details)
+          `INSERT INTO scanpro.document_activity (user_id, firebase_uid, document_id, action, details)
            VALUES ($1, $2, $3, $4, $5::jsonb)`,
           [
             user.id,

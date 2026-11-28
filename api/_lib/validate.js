@@ -169,7 +169,8 @@ export function handleApiError(res, err) {
   } else if (err?.code === 'ENOENT' || err?.code === 'DB_SCHEMA_INIT_ERROR') {
     status = 503;
     code = 'DB_SCHEMA_INIT_ERROR';
-    message = `Database schema initialization failed${err?.pgCode ? ` (${err.pgCode})` : ''}. Verify database permissions or run database/schema.sql.`;
+    const pgReason = err?.pgMessage ? `: ${String(err.pgMessage).replace(/postgres(?:ql)?:\/\/\S+/gi, '[redacted]')}` : '';
+    message = `Database schema initialization failed${err?.pgCode ? ` (${err.pgCode}${pgReason})` : ''}. Verify database permissions or run database/schema.sql.`;
   } else if (CONNECTION_ERROR_CODES.has(err?.code)) {
     status = 503;
     code = 'DB_CONNECTION_ERROR';

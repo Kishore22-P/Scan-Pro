@@ -46,9 +46,9 @@ try {
   console.log('Applying database/schema.sql...');
   await client.query(schemaSql);
   const res = await client.query(
-    `SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename;`
+    `SELECT tablename FROM pg_tables WHERE schemaname = 'scanpro' ORDER BY tablename;`
   );
-  console.log('Migration complete! Tables in public schema:');
+  console.log('Migration complete! Tables in scanpro schema:');
   res.rows.forEach((r) => console.log(' -', r.tablename));
 } catch (err) {
   console.error('Migration failed:', err.message);

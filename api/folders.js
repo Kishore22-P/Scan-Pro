@@ -16,8 +16,8 @@ export default async function handler(req, res) {
         `SELECT f.id, f.name, f.parent_id, f.color, f.icon, f.created_at, f.updated_at,
                 COUNT(d.id)::int AS document_count,
                 COALESCE(SUM(d.file_size), 0)::bigint AS total_size_bytes
-         FROM folders f
-         LEFT JOIN documents d
+         FROM scanpro.folders f
+         LEFT JOIN scanpro.documents d
            ON d.folder_id = f.id AND d.firebase_uid = $1 AND d.deleted_at IS NULL
          WHERE f.firebase_uid = $1 AND f.deleted_at IS NULL
          GROUP BY f.id
@@ -37,7 +37,7 @@ export default async function handler(req, res) {
       const parentId = body.parentId && isValidUuid(body.parentId) ? body.parentId : null;
       if (parentId) {
         const parentCheck = await query(
-          `SELECT id FROM folders WHERE id = $1 AND firebase_uid = $2 AND deleted_at IS NULL`,
+          `SELECT id FROM scanpro.folders WHERE id = $1 AND firebase_uid = $2 AND deleted_at IS NULL`,
           [parentId, authUser.uid]
         );
         if (parentCheck.rowCount === 0) {
@@ -50,7 +50,7 @@ export default async function handler(req, res) {
 
       try {
         const result = await query(
-          `INSERT INTO folders (user_id, firebase_uid, parent_id, name, color, icon)
+          `INSERT INTO scanpro.folders (user_id, firebase_uid, parent_id, name, color, icon)
            VALUES ($1, $2, $3, $4, $5, $6)
            RETURNING id, name, parent_id, color, icon, created_at, updated_at`,
           [user.id, authUser.uid, parentId, name, color, icon]
@@ -97,7 +97,7 @@ export default async function handler(req, res) {
           updates.push(`parent_id = NULL`);
         } else if (isValidUuid(body.parentId) && body.parentId !== folderId) {
           const parentCheck = await query(
-            `SELECT id FROM folders WHERE id = $1 AND firebase_uid = $2 AND deleted_at IS NULL`,
+            `SELECT id FROM scanpro.folders WHERE id = $1 AND firebase_uid = $2 AND deleted_at IS NULL`,
             [body.parentId, authUser.uid]
           );
           if (parentCheck.rowCount === 0) {
@@ -114,7 +114,7 @@ export default async function handler(req, res) {
 
       try {
         const result = await query(
-          `UPDATE folders SET ${updates.join(', ')}
+          `UPDATE scanpro.folders SET ${updates.join(', ')}
            WHERE id = $1 AND firebase_uid = $2 AND deleted_at IS NULL
            RETURNING id, name, parent_id, color, icon, created_at, updated_at`,
           params
@@ -139,7 +139,7 @@ export default async function handler(req, res) {
 
       const deleted = await withTransaction(async (client) => {
         const resFolder = await client.query(
-          `UPDATE folders SET deleted_at = NOW()
+          `UPDATE scanpro.folders SET deleted_at = NOW()
            WHERE id = $1 AND firebase_uid = $2 AND deleted_at IS NULL
            RETURNING id, name`,
           [folderId, authUser.uid]
@@ -148,11 +148,11 @@ export default async function handler(req, res) {
 
         // Move contained documents and subfolders cleanly to root so files are never orphaned/lost
         await client.query(
-          `UPDATE documents SET folder_id = NULL WHERE folder_id = $1 AND firebase_uid = $2`,
+          `UPDATE scanpro.documents SET folder_id = NULL WHERE folder_id = $1 AND firebase_uid = $2`,
           [folderId, authUser.uid]
         );
         await client.query(
-          `UPDATE folders SET parent_id = NULL WHERE parent_id = $1 AND firebase_uid = $2`,
+          `UPDATE scanpro.folders SET parent_id = NULL WHERE parent_id = $1 AND firebase_uid = $2`,
           [folderId, authUser.uid]
         );
         return resFolder.rows[0];

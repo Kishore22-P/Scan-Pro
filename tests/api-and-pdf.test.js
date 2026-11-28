@@ -155,9 +155,16 @@ test('handleApiError surfaces 503 setup errors and masks unexpected 500 errors',
   assert.equal(resTimeout.getJson().error, 'DB_CONNECTION_ERROR');
 
   const resInit = createMockRes();
-  handleApiError(resInit, { code: 'DB_SCHEMA_INIT_ERROR', pgCode: '42501', message: 'permission denied' });
+  handleApiError(resInit, {
+    code: 'DB_SCHEMA_INIT_ERROR',
+    pgCode: '42703',
+    pgMessage: 'column "firebase_uid" does not exist postgres://user:secret@host/db',
+    message: 'Database schema initialization failed (42703).'
+  });
   assert.equal(resInit.statusCode, 503);
   assert.equal(resInit.getJson().error, 'DB_SCHEMA_INIT_ERROR');
+  assert.match(resInit.getJson().message, /42703/);
+  assert.equal(resInit.getJson().message.includes('secret@host'), false);
 
   const res500 = createMockRes();
   handleApiError(res500, new Error('secret stack details'));
@@ -165,8 +172,9 @@ test('handleApiError surfaces 503 setup errors and masks unexpected 500 errors',
   assert.equal(res500.getJson().message, 'Internal server error');
 });
 
-test('bundled schema SQL covers all core tables and ensureSchemaReady tolerates extension failure', async () => {
+test('bundled schema SQL covers all core tables in scanpro schema and ensureSchemaReady tolerates extension failure', async () => {
   const combined = SCHEMA_STATEMENTS.join('\n');
+  assert.match(combined, /CREATE SCHEMA IF NOT EXISTS scanpro/);
   for (const tbl of [
     'users',
     'folders',
@@ -178,7 +186,7 @@ test('bundled schema SQL covers all core tables and ensureSchemaReady tolerates 
     'scan_history',
     'document_activity'
   ]) {
-    assert.match(combined, new RegExp(`CREATE TABLE IF NOT EXISTS ${tbl}\\b`));
+    assert.match(combined, new RegExp(`CREATE TABLE IF NOT EXISTS scanpro\\.${tbl}\\b`));
   }
 
   const executed = [];

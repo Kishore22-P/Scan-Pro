@@ -14,7 +14,7 @@ if (typeof dns.setDefaultResultOrder === 'function') {
 }
 
 const TABLE_CHECK_SQL =
-  `SELECT to_regclass('public.users') AS users_tbl, to_regclass('public.document_activity') AS activity_tbl`;
+  `SELECT to_regclass('scanpro.users') AS users_tbl, to_regclass('scanpro.document_activity') AS activity_tbl`;
 
 const DB_CONNECTION_ERROR_CODES = new Set([
   '28P01',
@@ -108,6 +108,7 @@ export async function ensureSchemaReady(db = getPool(), { bypassCache = false } 
         wrapped.statusCode = 503;
         wrapped.code = 'DB_SCHEMA_INIT_ERROR';
         wrapped.pgCode = err?.code;
+        wrapped.pgMessage = err?.message ? String(err.message).slice(0, 160) : undefined;
         wrapped.cause = err;
         throw wrapped;
       }
@@ -191,18 +192,18 @@ export async function ensureUserRecord(authUser, profileOverrides = {}) {
   const provider = authUser.provider || 'password';
 
   const result = await query(
-    `INSERT INTO users (firebase_uid, email, full_name, photo_url, auth_provider, last_login_at)
+    `INSERT INTO scanpro.users AS u (firebase_uid, email, full_name, photo_url, auth_provider, last_login_at)
      VALUES ($1, $2, $3, $4, $5, NOW())
      ON CONFLICT (firebase_uid)
      DO UPDATE SET
-       email = COALESCE(NULLIF($2, ''), users.email),
+       email = COALESCE(NULLIF($2, ''), u.email),
        full_name = CASE
          WHEN COALESCE(NULLIF($6, ''), '') <> '' THEN $6
-         WHEN users.full_name = '' THEN $3
-         ELSE users.full_name
+         WHEN u.full_name = '' THEN $3
+         ELSE u.full_name
        END,
-       photo_url = COALESCE($4, users.photo_url),
-       auth_provider = COALESCE(NULLIF($5, ''), users.auth_provider),
+       photo_url = COALESCE($4, u.photo_url),
+       auth_provider = COALESCE(NULLIF($5, ''), u.auth_provider),
        last_login_at = NOW(),
        deleted_at = NULL
      RETURNING id, firebase_uid, email, full_name, photo_url, auth_provider,

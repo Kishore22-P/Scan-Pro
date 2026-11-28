@@ -48,7 +48,7 @@ export default async function handler(req, res) {
       }
 
       const result = await query(
-        `UPDATE users
+        `UPDATE scanpro.users
          SET ${updates.join(', ')}
          WHERE firebase_uid = $1 AND deleted_at IS NULL
          RETURNING id, firebase_uid, email, full_name, photo_url, auth_provider,

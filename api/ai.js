@@ -55,7 +55,7 @@ export default async function handler(req, res) {
         }
         const docRes = await query(
           `SELECT id, title, original_filename, category, extracted_text
-           FROM documents
+           FROM scanpro.documents
            WHERE id = $1 AND firebase_uid = $2 AND deleted_at IS NULL`,
           [body.documentId, authUser.uid]
         );
@@ -140,7 +140,7 @@ Return ONLY valid JSON with these exact keys:
 
       if (doc) {
         await query(
-          `UPDATE documents
+          `UPDATE scanpro.documents
            SET ai_summary = $1,
                ai_suggested_name = $2,
                ai_suggested_category = $3,
@@ -149,7 +149,7 @@ Return ONLY valid JSON with these exact keys:
           [fullSummary, cleanName, cleanCategory, expiryDate, doc.id, authUser.uid]
         );
         await query(
-          `INSERT INTO document_activity (user_id, firebase_uid, document_id, action, details)
+          `INSERT INTO scanpro.document_activity (user_id, firebase_uid, document_id, action, details)
            VALUES ($1, $2, $3, 'ai_analyze', $4::jsonb)`,
           [user.id, authUser.uid, doc.id, JSON.stringify({ suggestedCategory: cleanCategory, expiryDate })]
         ).catch(() => {});
@@ -182,7 +182,7 @@ Return ONLY valid JSON with these exact keys:
         }
         const dRes = await query(
           `SELECT id, title, category, extracted_text, ai_summary, detected_expiry_date, created_at
-           FROM documents
+           FROM scanpro.documents
            WHERE id = $1 AND firebase_uid = $2 AND deleted_at IS NULL`,
           [body.documentId, authUser.uid]
         );
@@ -194,7 +194,7 @@ Return ONLY valid JSON with these exact keys:
         // Retrieve top matching or recent documents owned by user
         const dRes = await query(
           `SELECT id, title, category, extracted_text, ai_summary, detected_expiry_date, created_at
-           FROM documents
+           FROM scanpro.documents
            WHERE firebase_uid = $1 AND deleted_at IS NULL
            ORDER BY
              CASE WHEN extracted_text ILIKE $2 OR title ILIKE $2 THEN 0 ELSE 1 END,
