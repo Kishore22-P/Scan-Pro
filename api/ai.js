@@ -19,14 +19,43 @@ import {
 const AI_DISCLAIMER = 'AI and OCR results may contain errors and should be verified against the original document.';
 
 function getGeminiClient() {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) {
+  const apiKey =
+    process.env.GEMINI_API_KEY ||
+    process.env.GOOGLE_API_KEY ||
+    process.env.GOOGLE_GENERATIVE_AI_API_KEY;
+  if (!apiKey || !apiKey.trim()) {
     const err = new Error('Gemini API key (GEMINI_API_KEY) is not configured on the server.');
     err.statusCode = 503;
     err.code = 'AI_NOT_CONFIGURED';
     throw err;
   }
-  return new GoogleGenAI({ apiKey });
+  return new GoogleGenAI({ apiKey: apiKey.trim() });
+}
+
+async function generateGeminiContent(ai, request) {
+  try {
+    return await ai.models.generateContent(request);
+  } catch (err) {
+    const status = err?.status || err?.statusCode;
+    const msg = String(err?.message || '');
+    if (status === 429 || /quota|rate.?limit|resource_exhausted/i.test(msg)) {
+      const wrapped = new Error('Gemini API rate limit or quota exceeded. Please try again shortly.');
+      wrapped.statusCode = 429;
+      wrapped.code = 'AI_QUOTA_EXCEEDED';
+      throw wrapped;
+    }
+    if (status === 400 || status === 401 || status === 403 || /api.?key|permission_denied|unauthenticated/i.test(msg)) {
+      const wrapped = new Error('Invalid or unauthorized Gemini API key. Check GEMINI_API_KEY in Vercel Environment Variables.');
+      wrapped.statusCode = 503;
+      wrapped.code = 'AI_AUTH_ERROR';
+      throw wrapped;
+    }
+    const wrapped = new Error('Gemini AI request failed temporarily. Please try again.');
+    wrapped.statusCode = 503;
+    wrapped.code = 'AI_UNAVAILABLE';
+    wrapped.cause = err;
+    throw wrapped;
+  }
 }
 
 export default async function handler(req, res) {
@@ -96,7 +125,7 @@ Return ONLY valid JSON with these exact keys:
   "suggestedTags": ["<tag1>", "<tag2>", "<tag3>"]
 }`;
 
-      const response = await ai.models.generateContent({
+      const response = await generateGeminiContent(ai, {
         model,
         contents: prompt,
         config: {
@@ -107,7 +136,11 @@ Return ONLY valid JSON with these exact keys:
 
       let parsed;
       try {
-        parsed = JSON.parse(response.text || '{}');
+        const cleanedJson = String(response.text || '{}')
+          .replace(/^```(?:json)?\s*/i, '')
+          .replace(/\s*```$/i, '')
+          .trim();
+        parsed = JSON.parse(cleanedJson || '{}');
       } catch {
         parsed = {
           suggestedCategory: 'Other',
@@ -227,7 +260,7 @@ ${contextBlock}
 
 User Question: ${question}`;
 
-      const response = await ai.models.generateContent({
+      const response = await generateGeminiContent(ai, {
         model,
         contents: prompt,
         config: { temperature: 0.2 }
