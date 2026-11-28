@@ -77,33 +77,160 @@ function getGeminiClient(req) {
     err.code = 'AI_NOT_CONFIGURED';
     throw err;
   }
-  return new GoogleGenAI({ apiKey });
+  return { ai: new GoogleGenAI({ apiKey }), apiKey };
 }
 
-async function generateGeminiContent(ai, request) {
-  try {
-    return await ai.models.generateContent(request);
-  } catch (err) {
-    const status = err?.status || err?.statusCode;
-    const msg = String(err?.message || '');
-    if (status === 429 || /quota|rate.?limit|resource_exhausted/i.test(msg)) {
-      const wrapped = new Error('Gemini API rate limit or quota exceeded. Please try again shortly.');
-      wrapped.statusCode = 429;
-      wrapped.code = 'AI_QUOTA_EXCEEDED';
-      throw wrapped;
-    }
-    if (status === 400 || status === 401 || status === 403 || /api.?key|permission_denied|unauthenticated/i.test(msg)) {
-      const wrapped = new Error('Invalid or unauthorized Gemini API key. Check your key in Vercel Environment Variables or AI Assistant settings.');
-      wrapped.statusCode = 503;
-      wrapped.code = 'AI_AUTH_ERROR';
-      throw wrapped;
-    }
-    const wrapped = new Error('Gemini AI request failed temporarily. Please try again.');
-    wrapped.statusCode = 503;
-    wrapped.code = 'AI_UNAVAILABLE';
-    wrapped.cause = err;
-    throw wrapped;
+const FALLBACK_GEMINI_MODELS = [
+  'gemini-flash-latest',
+  'gemini-3.6-flash',
+  'gemini-3.5-flash',
+  'gemini-3.5-flash-lite',
+  'gemini-2.5-flash',
+  'gemini-2.0-flash'
+];
+
+export function parseGeminiSdkError(err) {
+  let status = Number(err?.status || err?.statusCode) || 0;
+  let googleStatus = '';
+  let googleMessage = String(err?.message || '');
+
+  const statusMatch = googleMessage.match(/got status:\s*(\d{3})\b/i);
+  if (!status && statusMatch) {
+    status = Number(statusMatch[1]);
   }
+
+  const jsonStart = googleMessage.indexOf('{');
+  if (jsonStart !== -1) {
+    try {
+      const parsed = JSON.parse(googleMessage.slice(jsonStart));
+      const errObj = parsed?.error || parsed;
+      if (!status && typeof errObj?.code === 'number') status = errObj.code;
+      if (typeof errObj?.status === 'string') googleStatus = errObj.status;
+      if (typeof errObj?.message === 'string') googleMessage = errObj.message;
+    } catch {
+      // Keep raw message when JSON is partial
+    }
+  }
+
+  const safeMessage = googleMessage.replace(/AIza[A-Za-z0-9_\-]{10,}/g, '[redacted-key]').slice(0, 220);
+  return { status, googleStatus, googleMessage: safeMessage };
+}
+
+async function discoverLiveGeminiModels(apiKey) {
+  try {
+    const resp = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=50', {
+      headers: { 'x-goog-api-key': apiKey }
+    });
+    if (!resp.ok) return [];
+    const data = await resp.json();
+    const models = Array.isArray(data?.models) ? data.models : [];
+    const candidates = models
+      .filter((m) => {
+        const methods = m?.supportedGenerationMethods || [];
+        const name = String(m?.name || '');
+        return (
+          methods.includes('generateContent') &&
+          name.includes('gemini') &&
+          !/embedding|imagen|veo|tts|audio|robotics|aqa/i.test(name)
+        );
+      })
+      .map((m) => String(m.name).replace(/^models\//, ''));
+
+    // Prefer flash / flash-latest models first
+    candidates.sort((a, b) => {
+      const score = (id) =>
+        (id === 'gemini-flash-latest' ? 100 : 0) +
+        (id.includes('flash') ? 50 : 0) -
+        (id.includes('lite') ? 5 : 0) -
+        (id.includes('pro') ? 10 : 0);
+      return score(b) - score(a);
+    });
+    return candidates.slice(0, 5);
+  } catch {
+    return [];
+  }
+}
+
+function classifyGeminiFailure(parsed) {
+  const { status, googleStatus, googleMessage } = parsed;
+  const combined = `${googleStatus} ${googleMessage}`;
+
+  if (status === 429 || /quota|rate.?limit|RESOURCE_EXHAUSTED/i.test(combined)) {
+    const wrapped = new Error(`Gemini API quota/rate limit reached: ${googleMessage || 'Please try again shortly.'}`);
+    wrapped.statusCode = 429;
+    wrapped.code = 'AI_QUOTA_EXCEEDED';
+    return wrapped;
+  }
+
+  if (
+    status === 401 ||
+    status === 403 ||
+    /API_KEY_INVALID|API key not valid|API key expired|PERMISSION_DENIED|UNAUTHENTICATED/i.test(combined)
+  ) {
+    const wrapped = new Error(`Invalid or unauthorized Gemini API key${googleMessage ? `: ${googleMessage}` : '.'}`);
+    wrapped.statusCode = 503;
+    wrapped.code = 'AI_AUTH_ERROR';
+    return wrapped;
+  }
+
+  const wrapped = new Error(
+    `Gemini AI request failed${status ? ` (${status})` : ''}${googleMessage ? `: ${googleMessage}` : '. Please try again.'}`
+  );
+  wrapped.statusCode = 503;
+  wrapped.code = 'AI_UNAVAILABLE';
+  return wrapped;
+}
+
+async function generateGeminiContent(ai, apiKey, { preferredModel, contents, config }) {
+  const tried = new Set();
+  const queue = [preferredModel, ...FALLBACK_GEMINI_MODELS].filter(Boolean);
+  let discoveredOnce = false;
+  let lastParsed = null;
+
+  while (queue.length > 0) {
+    const modelId = queue.shift();
+    if (!modelId || tried.has(modelId)) continue;
+    tried.add(modelId);
+
+    try {
+      return await ai.models.generateContent({ model: modelId, contents, config });
+    } catch (err) {
+      const parsed = parseGeminiSdkError(err);
+      lastParsed = parsed;
+
+      const isAuthFailure =
+        parsed.status === 401 ||
+        parsed.status === 403 ||
+        /API_KEY_INVALID|API key not valid|API key expired|PERMISSION_DENIED|UNAUTHENTICATED/i.test(
+          `${parsed.googleStatus} ${parsed.googleMessage}`
+        );
+      if (isAuthFailure) {
+        throw classifyGeminiFailure(parsed);
+      }
+
+      const isModelMiss =
+        parsed.status === 404 ||
+        parsed.googleStatus === 'NOT_FOUND' ||
+        /not found|not supported for generateContent|deprecated/i.test(parsed.googleMessage);
+      const isTransientModelError = parsed.status === 503 || parsed.status === 429;
+
+      if ((isModelMiss || isTransientModelError) && !discoveredOnce) {
+        discoveredOnce = true;
+        const liveModels = await discoverLiveGeminiModels(apiKey);
+        if (liveModels.length > 0) {
+          queue.unshift(...liveModels.filter((m) => !tried.has(m)));
+        }
+      }
+
+      if (isModelMiss || isTransientModelError) {
+        continue;
+      }
+
+      throw classifyGeminiFailure(parsed);
+    }
+  }
+
+  throw classifyGeminiFailure(lastParsed || { status: 503, googleStatus: '', googleMessage: 'No supported Gemini model responded.' });
 }
 
 export default async function handler(req, res) {
@@ -126,8 +253,8 @@ export default async function handler(req, res) {
     const body = await readJsonBody(req);
     const action = sanitizeString(body.action || 'analyze', 30);
 
-    const ai = getGeminiClient(req);
-    const model = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+    const { ai, apiKey } = getGeminiClient(req);
+    const preferredModel = process.env.GEMINI_MODEL || 'gemini-flash-latest';
 
     if (action === 'analyze') {
       let doc = null;
@@ -181,8 +308,8 @@ Return ONLY valid JSON with these exact keys:
   "suggestedTags": ["<tag1>", "<tag2>", "<tag3>"]
 }`;
 
-      const response = await generateGeminiContent(ai, {
-        model,
+      const response = await generateGeminiContent(ai, apiKey, {
+        preferredModel,
         contents: prompt,
         config: {
           responseMimeType: 'application/json',
@@ -316,8 +443,8 @@ ${contextBlock}
 
 User Question: ${question}`;
 
-      const response = await generateGeminiContent(ai, {
-        model,
+      const response = await generateGeminiContent(ai, apiKey, {
+        preferredModel,
         contents: prompt,
         config: { temperature: 0.2 }
       });

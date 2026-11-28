@@ -22,7 +22,11 @@ import foldersHandler from '../api/folders.js';
 import uploadHandler from '../api/upload.js';
 import remindersHandler from '../api/reminders.js';
 import analyticsHandler from '../api/analytics.js';
-import aiHandler, { normalizeGeminiApiKey, resolveServerGeminiKey } from '../api/ai.js';
+import aiHandler, {
+  normalizeGeminiApiKey,
+  parseGeminiSdkError,
+  resolveServerGeminiKey
+} from '../api/ai.js';
 
 function createMockRes() {
   const headers = {};
@@ -287,6 +291,15 @@ test('resolveServerGeminiKey checks primary and alias env vars cleanly', () => {
       normalizeGeminiApiKey('  "AIzaSyAbcDef1234567890_xyz"  '),
       'AIzaSyAbcDef1234567890_xyz'
     );
+
+    const parsed = parseGeminiSdkError(
+      new Error(
+        'got status: 404 Not Found. {"error":{"code":404,"message":"models/gemini-2.5-flash is not found","status":"NOT_FOUND"}}'
+      )
+    );
+    assert.equal(parsed.status, 404);
+    assert.equal(parsed.googleStatus, 'NOT_FOUND');
+    assert.match(parsed.googleMessage, /not found/);
   } finally {
     for (const [k, v] of Object.entries(saved)) {
       if (v === undefined) delete process.env[k];
