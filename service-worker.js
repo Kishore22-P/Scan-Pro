@@ -2,7 +2,7 @@
  * SCAN PRO Service Worker — Offline App Shell + Background Sync Trigger
  */
 
-const CACHE_NAME = 'scan-pro-shell-v16';
+const CACHE_NAME = 'scan-pro-shell-v17';
 
 const APP_SHELL = [
   './',
@@ -78,7 +78,7 @@ self.addEventListener('fetch', (event) => {
         .then((response) => {
           if (response && response.ok) {
             const copy = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(request, copy)).catch(() => {});
+            caches.open(CACHE_NAME).then((cache) => cache.put(request, copy)).catch(() => { });
           }
           return response;
         })

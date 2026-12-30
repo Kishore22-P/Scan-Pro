@@ -29,6 +29,10 @@ export function initScannerModule() {
     stageLabel: document.getElementById('stageStepLabel'),
     cvBadge: document.getElementById('opencvStatusBadge'),
     liveBadge: document.getElementById('cameraLiveBadge'),
+    cameraPagesPill: document.getElementById('cameraPagesPill'),
+    cameraPagesPillText: document.getElementById('cameraPagesPillText'),
+    optionsPanel: document.getElementById('scannerOptionsPanel'),
+    jumpToOptionsBtn: document.getElementById('jumpToOptionsBtn'),
     idleOverlay: document.getElementById('cameraIdleOverlay'),
     idleTitle: document.getElementById('cameraIdleTitle'),
     idleSub: document.getElementById('cameraIdleSub'),
@@ -137,12 +141,31 @@ export function initScannerModule() {
     els.cvBadge.className = `badge ${cls}`;
   }
 
+  function syncCameraActionButton(isLive) {
+    els.switchCamBtn?.classList.toggle('hidden', !isLive);
+    els.startCamBtn?.classList.toggle('hidden', isLive);
+    els.liveBadge?.classList.toggle('hidden', !isLive);
+  }
+
+  function updateFloatingPagesPill() {
+    if (!els.cameraPagesPill || !els.cameraPagesPillText) return;
+    const show = mode === 'camera' && pages.length > 0;
+    els.cameraPagesPill.classList.toggle('hidden', !show);
+    if (show) {
+      els.cameraPagesPillText.textContent = `${pages.length} Page${pages.length === 1 ? '' : 's'} • Save`;
+    }
+  }
+
+  function scrollToOptionsPanel() {
+    els.optionsPanel?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
   function showIdleOverlay(title, sub) {
     if (!els.idleOverlay) return;
     if (els.idleTitle) els.idleTitle.textContent = title;
     if (els.idleSub) els.idleSub.textContent = sub;
     els.idleOverlay.classList.remove('hidden');
-    els.liveBadge?.classList.add('hidden');
+    syncCameraActionButton(false);
   }
 
   function hideIdleOverlay() {
@@ -153,6 +176,18 @@ export function initScannerModule() {
     if (!els.guideFrame || !els.viewport || !els.video?.videoWidth) return;
     const vpRect = els.viewport.getBoundingClientRect();
     if (!vpRect.width || !vpRect.height) return;
+
+    const objectFit = getComputedStyle(els.video).objectFit;
+    if (objectFit === 'cover') {
+      const padX = Math.max(16, vpRect.width * 0.07);
+      const padY = Math.max(16, vpRect.height * 0.08);
+      els.guideFrame.style.inset = 'auto';
+      els.guideFrame.style.left = `${padX}px`;
+      els.guideFrame.style.top = `${padY}px`;
+      els.guideFrame.style.width = `${Math.max(80, vpRect.width - padX * 2)}px`;
+      els.guideFrame.style.height = `${Math.max(80, vpRect.height - padY * 2)}px`;
+      return;
+    }
 
     const vidAspect = els.video.videoWidth / els.video.videoHeight;
     const vpAspect = vpRect.width / vpRect.height;
@@ -180,6 +215,36 @@ export function initScannerModule() {
     els.guideFrame.style.top = `${offsetY + padY}px`;
     els.guideFrame.style.width = `${Math.max(80, drawW - padX * 2)}px`;
     els.guideFrame.style.height = `${Math.max(80, drawH - padY * 2)}px`;
+  }
+
+  function captureVisibleVideoFrame() {
+    const vw = els.video.videoWidth;
+    const vh = els.video.videoHeight;
+    const vpRect = els.viewport.getBoundingClientRect();
+    const objectFit = getComputedStyle(els.video).objectFit;
+
+    let sx = 0;
+    let sy = 0;
+    let sw = vw;
+    let sh = vh;
+
+    if (objectFit === 'cover' && vpRect.width > 0 && vpRect.height > 0) {
+      const vidAspect = vw / vh;
+      const vpAspect = vpRect.width / vpRect.height;
+      if (vidAspect > vpAspect) {
+        sw = Math.round(vh * vpAspect);
+        sx = Math.round((vw - sw) / 2);
+      } else {
+        sh = Math.round(vw / vpAspect);
+        sy = Math.round((vh - sh) / 2);
+      }
+    }
+
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, sw);
+    c.height = Math.max(1, sh);
+    c.getContext('2d').drawImage(els.video, sx, sy, sw, sh, 0, 0, c.width, c.height);
+    return c.toDataURL('image/jpeg', 0.92);
   }
 
   async function requestCameraStream() {
@@ -216,8 +281,7 @@ export function initScannerModule() {
       };
       await els.video.play();
       hideIdleOverlay();
-      els.liveBadge?.classList.remove('hidden');
-      if (els.startCamBtn) els.startCamBtn.textContent = 'Restart';
+      syncCameraActionButton(true);
       updateCameraGuideBox();
     } catch (err) {
       const msg =
@@ -225,7 +289,6 @@ export function initScannerModule() {
           ? 'Camera permission denied. Allow camera access in your browser bar or upload images below.'
           : err?.message || 'Camera unavailable on this device. Upload images from storage instead.';
       showIdleOverlay('Camera Unavailable', msg);
-      if (els.startCamBtn) els.startCamBtn.textContent = 'Camera';
       showToast(msg, 'warning');
     }
   }
@@ -238,7 +301,7 @@ export function initScannerModule() {
     if (els.video) {
       els.video.srcObject = null;
     }
-    els.liveBadge?.classList.add('hidden');
+    syncCameraActionButton(false);
   }
 
   function setStageMode(nextMode) {
@@ -258,29 +321,26 @@ export function initScannerModule() {
     els.editControls.classList.toggle('hidden', mode !== 'preview');
 
     if (mode === 'camera') {
-      els.stageLabel.textContent = 'Step 1: Align Document & Capture';
+      els.stageLabel.textContent = 'Align Document';
     } else if (mode === 'crop') {
-      els.stageLabel.textContent = 'Step 2: Adjust 4 Corners & Crop';
+      els.stageLabel.textContent = 'Adjust 4 Corners';
     } else {
       const displayIdx = Math.max(0, activePageIdx) + 1;
-      els.stageLabel.textContent = `Step 3: Enhance & Preview (Page ${displayIdx}/${Math.max(1, pages.length)})`;
+      els.stageLabel.textContent = `Page ${displayIdx}/${Math.max(1, pages.length)} • Preview`;
     }
+    updateFloatingPagesPill();
   }
 
-  // Capture frame from live camera
+  // Capture frame from live camera (matches visible mobile cover crop or full desktop frame)
   els.captureBtn.onclick = async () => {
     if (isCapturing) return;
     if (!els.video.videoWidth || !stream) {
-      showToast('Camera is not active yet. Click Camera or Upload an image.', 'warning');
+      showToast('Camera is not active yet. Tap Camera or Upload an image.', 'warning');
       return;
     }
     isCapturing = true;
     try {
-      const c = document.createElement('canvas');
-      c.width = els.video.videoWidth;
-      c.height = els.video.videoHeight;
-      c.getContext('2d').drawImage(els.video, 0, 0);
-      const dataUrl = c.toDataURL('image/jpeg', 0.92);
+      const dataUrl = captureVisibleVideoFrame();
       stopCamera();
       await addRawPageAndOpenCrop(dataUrl);
     } catch (err) {
@@ -292,6 +352,8 @@ export function initScannerModule() {
 
   els.startCamBtn.onclick = startCamera;
   els.idleStartCamBtn?.addEventListener('click', startCamera);
+  els.cameraPagesPill?.addEventListener('click', scrollToOptionsPanel);
+  els.jumpToOptionsBtn?.addEventListener('click', scrollToOptionsPanel);
   els.switchCamBtn.onclick = () => {
     facingMode = facingMode === 'environment' ? 'user' : 'environment';
     showToast(`Switching to ${facingMode === 'environment' ? 'rear' : 'front'} camera...`, 'info', 1800);
@@ -612,6 +674,7 @@ export function initScannerModule() {
 
   function renderPagesTray() {
     els.pageCountBadge.textContent = `${pages.length} page${pages.length === 1 ? '' : 's'}`;
+    updateFloatingPagesPill();
     els.pagesTray.innerHTML = '';
     if (!pages.length) {
       els.pagesTray.innerHTML = `<p style="font-size:0.84rem;color:var(--text-muted);">Capture or upload images to build a single or multi-page document.</p>`;

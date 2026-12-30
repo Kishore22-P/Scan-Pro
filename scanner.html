@@ -8,11 +8,11 @@
   <link rel="icon" type="image/png" href="assets/icons/icon-192.png" />
   <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png" />
   <title>Document Scanner — SCAN PRO</title>
-  <link rel="stylesheet" href="css/style.css?v=10" />
-  <link rel="stylesheet" href="css/scanner.css?v=10" />
-  <link rel="stylesheet" href="css/responsive.css?v=10" />
+  <link rel="stylesheet" href="css/style.css?v=11" />
+  <link rel="stylesheet" href="css/scanner.css?v=11" />
+  <link rel="stylesheet" href="css/responsive.css?v=11" />
 </head>
-<body>
+<body class="scanner-page">
   <div class="app-shell">
     <aside class="app-sidebar" id="sidebarMount"></aside>
 
@@ -22,12 +22,17 @@
       <main class="app-content">
         <div class="scanner-workspace">
           <!-- Left: Camera / Crop / Preview Stage -->
-          <section class="scanner-stage">
+          <section class="scanner-stage" id="scannerStage">
             <div class="scanner-stage-header">
-              <span id="stageStepLabel" class="scanner-step-label">Step 1: Align Document &amp; Capture</span>
+              <div class="scanner-stage-header-left">
+                <a href="dashboard.html" class="scanner-mobile-back" aria-label="Back to Dashboard">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+                </a>
+                <span id="stageStepLabel" class="scanner-step-label">Align Document</span>
+              </div>
               <div class="scanner-header-badges">
                 <span id="cameraLiveBadge" class="badge badge-royal hidden">Live</span>
-                <span id="opencvStatusBadge" class="badge badge-cyan">Loading OpenCV...</span>
+                <span id="opencvStatusBadge" class="badge badge-cyan">Loading...</span>
               </div>
             </div>
 
@@ -39,6 +44,11 @@
                 <span class="guide-corner bl"></span>
                 <span class="guide-corner br"></span>
               </div>
+
+              <button type="button" id="cameraPagesPill" class="scanner-pages-floating-pill hidden">
+                <span id="cameraPagesPillText">0 Pages • Save</span>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 9l6 6 6-6"/></svg>
+              </button>
 
               <div id="cameraIdleOverlay" class="scanner-idle-overlay hidden">
                 <div class="scanner-idle-icon">
@@ -61,15 +71,24 @@
               <canvas id="previewCanvas" class="hidden"></canvas>
             </div>
 
-            <!-- Camera Controls -->
+            <!-- Camera Controls (Always 1 left | Shutter | 1 right) -->
             <div class="scanner-controls-bar scanner-controls-camera" id="cameraControlsBar">
               <div class="scanner-controls-side left">
-                <button type="button" id="triggerUploadBtn" class="btn btn-sm btn-secondary">Upload</button>
+                <button type="button" id="triggerUploadBtn" class="cam-action-btn" aria-label="Upload Image">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
+                  <span>Upload</span>
+                </button>
               </div>
               <button type="button" id="captureBtn" class="shutter-btn" aria-label="Capture document"></button>
               <div class="scanner-controls-side right">
-                <button type="button" id="switchCamBtn" class="btn btn-sm btn-secondary" title="Switch Front / Rear Camera">Flip</button>
-                <button type="button" id="startCamBtn" class="btn btn-sm btn-cyan">Camera</button>
+                <button type="button" id="switchCamBtn" class="cam-action-btn hidden" aria-label="Flip camera" title="Switch Front / Rear Camera">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 7h-3l-2-3H9L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2z"/><path d="M9 13a3 3 0 0 1 5.2-2M15 13a3 3 0 0 1-5.2 2"/><polyline points="14 9 14.5 11.5 12 11.5"/><polyline points="10 17 9.5 14.5 12 14.5"/></svg>
+                  <span>Flip</span>
+                </button>
+                <button type="button" id="startCamBtn" class="cam-action-btn cam-action-accent" aria-label="Start camera">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+                  <span>Camera</span>
+                </button>
               </div>
               <input type="file" id="scanUploadInput" accept="image/*" multiple class="hidden" />
             </div>
@@ -78,20 +97,21 @@
             <div class="scanner-controls-bar hidden" id="cropControlsBar">
               <button type="button" id="retakeBtn" class="btn btn-sm btn-danger">Retake</button>
               <button type="button" id="autoDetectBtn" class="btn btn-sm btn-secondary">Auto Edges</button>
-              <button type="button" id="applyCropBtn" class="btn btn-sm btn-cyan">Crop &amp; Enhance &rarr;</button>
+              <button type="button" id="applyCropBtn" class="btn btn-sm btn-cyan">Crop &amp; Next &rarr;</button>
             </div>
 
             <!-- Edit & Multi-page Controls -->
-            <div class="scanner-controls-bar hidden" id="editControlsBar">
+            <div class="scanner-controls-bar scanner-controls-edit hidden" id="editControlsBar">
               <button type="button" id="rotateLeftBtn" class="btn btn-sm btn-secondary">-90°</button>
               <button type="button" id="rotateRightBtn" class="btn btn-sm btn-secondary">+90°</button>
               <button type="button" id="recropBtn" class="btn btn-sm btn-secondary">Re-Crop</button>
-              <button type="button" id="addMorePageBtn" class="btn btn-sm btn-cyan">+ Add Page</button>
+              <button type="button" id="addMorePageBtn" class="btn btn-sm btn-secondary">+ Page</button>
+              <button type="button" id="jumpToOptionsBtn" class="btn btn-sm btn-cyan scanner-mobile-save-jump">Save &darr;</button>
             </div>
           </section>
 
           <!-- Right: Filters, Adjustments, Multi-Page Tray & Save -->
-          <section style="display:flex;flex-direction:column;gap:16px;">
+          <section id="scannerOptionsPanel" class="scanner-options-panel">
             <div class="card">
               <div class="section-header" style="margin-bottom:10px;">
                 <h2 class="section-title">Scanned Pages</h2>
