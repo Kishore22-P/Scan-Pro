@@ -223,7 +223,7 @@ export function renderAppShell({ activePage, pageTitle, user }) {
     sidebarMount.innerHTML = `
       <div class="brand-lockup">
         <div class="brand-logo-badge">
-          <img src="assets/images/logo.png" alt="SCAN PRO" class="brand-logo-img" />
+          <img src="assets/images/logo.png?v=11" alt="SCAN PRO" class="brand-logo-img" />
         </div>
       </div>
       <nav class="sidebar-nav" aria-label="Main navigation">
@@ -267,7 +267,7 @@ export function renderAppShell({ activePage, pageTitle, user }) {
     topbarMount.innerHTML = `
       <div class="topbar-left">
         <a href="dashboard.html" class="mobile-brand-mini">
-          <img src="assets/icons/icon-192.png" alt="SCAN PRO" style="width:36px;height:36px;border-radius:10px;background:#ffffff;" />
+          <img src="assets/icons/icon-192.png?v=11" alt="SCAN PRO" style="width:36px;height:36px;border-radius:10px;background:#ffffff;" />
           <span style="font-weight:800;font-size:0.95rem;letter-spacing:0.02em;">SCAN PRO</span>
         </a>
         <h1 class="page-heading">${escapeHtml(pageTitle)}</h1>
