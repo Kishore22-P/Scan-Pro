@@ -143,16 +143,16 @@ async function loadReminders(filter = 'all') {
       const dueMs = new Date(r.remind_at).getTime();
       const isOverdue = r.status === 'pending' && dueMs < now;
       const row = document.createElement('div');
-      row.className = 'list-row';
+      row.className = 'list-row reminder-row';
       row.innerHTML = `
-        <div style="min-width:0;flex:1;">
+        <div style="min-width:0;flex:1;overflow-wrap:anywhere;">
           <div style="font-weight:700;font-size:0.9rem;">${escapeHtml(r.title)}</div>
           <div style="font-size:0.76rem;color:var(--text-muted);">
             ${escapeHtml(r.document_title || r.reminder_type)} • Due ${formatDate(r.remind_at)}
             ${r.notes ? ` — ${escapeHtml(r.notes)}` : ''}
           </div>
         </div>
-        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+        <div class="reminder-row-actions" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;flex-shrink:0;">
           <span class="badge ${isOverdue ? 'badge-danger' : r.status === 'completed' ? 'badge-success' : 'badge-warn'}">
             ${isOverdue ? 'Expired' : escapeHtml(r.status)}
           </span>

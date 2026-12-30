@@ -174,8 +174,9 @@
   color: #ffffff;
 }
 
-.quick-action-title { font-weight: 700; font-size: 0.93rem; }
-.quick-action-sub { font-size: 0.76rem; opacity: 0.78; }
+.quick-action-btn > div { min-width: 0; }
+.quick-action-title { font-weight: 700; font-size: 0.93rem; overflow-wrap: break-word; }
+.quick-action-sub { font-size: 0.76rem; opacity: 0.78; overflow-wrap: break-word; }
 
 /* Dashboard Two-Column Sections — Clean Top Alignment */
 .dashboard-grid {
@@ -398,7 +399,18 @@
   gap: 18px;
 }
 
-.chart-box { position: relative; height: 250px; width: 100%; }
+.chart-box {
+  position: relative;
+  height: 250px;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.chart-box canvas {
+  max-width: 100% !important;
+}
 
 /* PDF Editor Page Grid */
 .pdf-pages-grid {
@@ -491,6 +503,16 @@
   background: var(--bg-elevated);
   border: 1px solid var(--border-color);
   transition: var(--transition);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.list-row > div {
+  min-width: 0;
+}
+
+.list-row input[type='checkbox'] {
+  flex-shrink: 0;
 }
 
 .list-row:hover { border-color: rgba(124, 58, 237, 0.35); }

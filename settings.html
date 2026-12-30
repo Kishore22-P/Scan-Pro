@@ -8,9 +8,9 @@
   <link rel="icon" type="image/png" href="assets/icons/icon-192.png" />
   <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png" />
   <title>Settings &amp; Analytics — SCAN PRO</title>
-  <link rel="stylesheet" href="css/style.css?v=10" />
-  <link rel="stylesheet" href="css/dashboard.css?v=10" />
-  <link rel="stylesheet" href="css/responsive.css?v=10" />
+  <link rel="stylesheet" href="css/style.css?v=12" />
+  <link rel="stylesheet" href="css/dashboard.css?v=12" />
+  <link rel="stylesheet" href="css/responsive.css?v=12" />
 </head>
 <body>
   <div class="app-shell">
@@ -21,7 +21,7 @@
 
       <main class="app-content">
         <!-- Quick Hub Links (helpful on mobile) -->
-        <section class="quick-actions-grid" style="grid-template-columns:repeat(auto-fit,minmax(180px,1fr));margin-bottom:20px;">
+        <section class="quick-actions-grid" style="grid-template-columns:repeat(2,minmax(0,1fr));margin-bottom:20px;">
           <a href="ai-assistant.html" class="quick-action-btn">
             <div class="quick-action-icon">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l1.9 4.5L18.5 9l-4.6 1.5L12 15l-1.9-4.5L5.5 9l4.6-1.5z"/></svg>
@@ -48,13 +48,13 @@
             <h2 class="section-title" style="margin-bottom:14px;">Profile &amp; Preferences</h2>
             <div class="form-group">
               <label class="form-label">Email Address</label>
-              <div id="profileEmail" style="font-weight:600;padding:8px 0;">—</div>
+              <div id="profileEmail" style="font-weight:600;padding:8px 0;overflow-wrap:anywhere;word-break:break-word;">—</div>
             </div>
             <div class="form-group">
               <label class="form-label" for="profileFullName">Full Name</label>
-              <div style="display:flex;gap:8px;">
-                <input type="text" id="profileFullName" class="form-control" />
-                <button type="button" id="saveProfileBtn" class="btn btn-primary">Save</button>
+              <div class="profile-name-row" style="display:flex;gap:8px;min-width:0;">
+                <input type="text" id="profileFullName" class="form-control" style="flex:1;min-width:0;" />
+                <button type="button" id="saveProfileBtn" class="btn btn-primary" style="flex-shrink:0;">Save</button>
               </div>
             </div>
 
@@ -76,11 +76,11 @@
               </label>
 
               <div class="list-row">
-                <div>
+                <div style="min-width:0;flex:1;">
                   <strong>Offline Sync Queue</strong>
                   <div id="offlineQueueCount" style="font-size:0.78rem;color:var(--text-muted);">Checking...</div>
                 </div>
-                <button type="button" id="settingsSyncBtn" class="btn btn-sm btn-secondary">Sync Now</button>
+                <button type="button" id="settingsSyncBtn" class="btn btn-sm btn-secondary" style="flex-shrink:0;">Sync Now</button>
               </div>
             </div>
 
@@ -92,9 +92,9 @@
             <h2 class="section-title" style="margin-bottom:12px;">Document Reminders &amp; Expirations</h2>
             <form id="newReminderForm" style="display:grid;gap:10px;margin-bottom:16px;padding:12px;border-radius:12px;background:var(--bg-app);border:1px solid var(--border-color);">
               <input type="text" id="customRemTitle" class="form-control" placeholder="Reminder title (e.g. Renew Driver License)" required />
-              <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                <input type="datetime-local" id="customRemDate" class="form-control" style="flex:1;" required />
-                <button type="submit" class="btn btn-primary btn-sm">Add Reminder</button>
+              <div class="reminder-date-row" style="display:flex;gap:8px;min-width:0;">
+                <input type="datetime-local" id="customRemDate" class="form-control" style="flex:1;min-width:0;width:100%;" required />
+                <button type="submit" class="btn btn-primary btn-sm" style="flex-shrink:0;">Add Reminder</button>
               </div>
               <input type="text" id="customRemNotes" class="form-control" placeholder="Optional notes" />
             </form>
