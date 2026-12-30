@@ -114,14 +114,16 @@
   object-fit: contain;
 }
 
-/* Dynamic Corner Reticle Guide Frame */
+/* Dynamic A4 Document Reticle Guide Frame */
 .scanner-guide-frame {
   position: absolute;
-  inset: 9%;
+  inset: 10%;
   pointer-events: none;
   transition: left 0.18s ease, top 0.18s ease, width 0.18s ease, height 0.18s ease;
   border-radius: 14px;
-  box-shadow: inset 0 0 0 1px rgba(244, 114, 182, 0.25);
+  box-shadow:
+    0 0 0 200vmax rgba(5, 3, 10, 0.34),
+    inset 0 0 0 1px rgba(244, 114, 182, 0.32);
   z-index: 4;
 }
 
@@ -370,6 +372,10 @@
   display: none;
 }
 
+.scanner-options-sheet-header {
+  display: none;
+}
+
 /* Right Panel Two-Column Form Groups */
 .scanner-two-col {
   display: grid;
@@ -481,9 +487,16 @@
 
 /* ============================================================================
    MOBILE FULLSCREEN NATIVE-STYLE CAMERA HUD (<= 820px)
-   Hides top search bar & bottom nav on scanner.html so camera fills 100vw x 100dvh
+   Fixed inset:0 camera stage so top header & shutter NEVER scroll or clip off.
+   Options panel opens as a smooth slide-up sheet over the camera.
    ============================================================================ */
 @media (max-width: 820px) {
+  body.scanner-page {
+    overflow: hidden;
+    overscroll-behavior: none;
+    background: #07040e;
+  }
+
   body.scanner-page .app-topbar,
   body.scanner-page .mobile-bottom-nav {
     display: none !important;
@@ -491,7 +504,8 @@
 
   body.scanner-page .app-main {
     margin-left: 0;
-    padding: 0 0 env(safe-area-inset-bottom);
+    padding: 0;
+    min-height: 0;
   }
 
   body.scanner-page .app-content {
@@ -500,48 +514,56 @@
   }
 
   body.scanner-page .scanner-workspace {
-    grid-template-columns: 1fr;
-    gap: 0;
+    display: block;
   }
 
   .scanner-stage {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
     width: 100%;
-    height: 100vh;
-    height: 100dvh;
+    height: 100%;
     border-radius: 0;
     border: none;
     box-shadow: none;
+    background: #07040e;
+    overflow: hidden;
   }
 
   .scanner-mobile-back {
     display: inline-flex;
+    width: 34px;
+    height: 34px;
   }
 
   .scanner-stage-header {
-    padding: max(12px, env(safe-area-inset-top)) 14px 12px;
-    font-size: 0.86rem;
+    padding: max(10px, env(safe-area-inset-top)) 12px 10px;
+    font-size: 0.84rem;
     background: #0c0817;
+    min-height: 54px;
+  }
+
+  .scanner-header-badges .badge {
+    font-size: 0.68rem;
+    padding: 3px 8px;
   }
 
   .scanner-viewport {
-    flex: 1 1 auto;
+    flex: 1 1 0%;
     height: auto;
     min-height: 0;
     width: 100%;
+    background: #05030a;
   }
 
-  /* Edge-to-edge full-bleed live camera feed on mobile */
-  .scanner-viewport video {
-    object-fit: cover;
-  }
-
-  /* Keep entire document visible during crop and enhanced preview */
+  /* Keep full un-cropped camera sensor & document proportions (true WYSIWYG) */
+  .scanner-viewport video,
   .scanner-viewport canvas {
     object-fit: contain;
   }
 
   .scanner-guide-frame {
-    inset: 7%;
+    inset: 10%;
   }
 
   .scanner-controls-bar {
@@ -550,7 +572,13 @@
   }
 
   .scanner-controls-camera {
-    padding: 14px 20px max(22px, env(safe-area-inset-bottom));
+    padding: 12px 24px max(16px, env(safe-area-inset-bottom));
+  }
+
+  .cam-action-btn {
+    min-width: 60px;
+    padding: 8px 10px;
+    font-size: 0.7rem;
   }
 
   .scanner-controls-edit {
@@ -561,7 +589,7 @@
 
   .scanner-controls-edit .btn-sm {
     padding: 8px 4px;
-    font-size: 0.75rem;
+    font-size: 0.74rem;
     min-height: 38px;
   }
 
@@ -570,13 +598,49 @@
   }
 
   .shutter-btn {
-    width: 72px;
-    height: 72px;
+    width: 64px;
+    height: 64px;
   }
 
+  /* Slide-up Options Sheet on Mobile */
   .scanner-options-panel {
-    padding: 18px 14px max(28px, calc(16px + env(safe-area-inset-bottom)));
+    position: fixed;
+    inset: 0;
+    z-index: 80;
+    padding: 0 14px max(28px, calc(16px + env(safe-area-inset-bottom)));
     background: var(--bg-app);
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    transform: translateY(100%);
+    opacity: 0;
+    pointer-events: none;
+    transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
+  }
+
+  body.scanner-page.scanner-options-open .scanner-options-panel {
+    transform: translateY(0);
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .scanner-options-sheet-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    margin: 0 -14px 4px;
+    padding: max(12px, env(safe-area-inset-top)) 14px 12px;
+    background: var(--bg-app);
+    border-bottom: 1px solid var(--border-color);
+  }
+
+  .scanner-options-sheet-title {
+    font-size: 1rem;
+    font-weight: 800;
+    color: var(--text-primary);
   }
 }
 

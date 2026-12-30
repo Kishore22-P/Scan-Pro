@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
@@ -8,10 +9,11 @@
   <link rel="icon" type="image/png" href="assets/icons/icon-192.png" />
   <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png" />
   <title>Document Scanner — SCAN PRO</title>
-  <link rel="stylesheet" href="css/style.css?v=11" />
-  <link rel="stylesheet" href="css/scanner.css?v=11" />
-  <link rel="stylesheet" href="css/responsive.css?v=11" />
+  <link rel="stylesheet" href="css/style.css?v=12" />
+  <link rel="stylesheet" href="css/scanner.css?v=12" />
+  <link rel="stylesheet" href="css/responsive.css?v=12" />
 </head>
+
 <body class="scanner-page">
   <div class="app-shell">
     <aside class="app-sidebar" id="sidebarMount"></aside>
@@ -52,10 +54,14 @@
 
               <div id="cameraIdleOverlay" class="scanner-idle-overlay hidden">
                 <div class="scanner-idle-icon">
-                  <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+                  <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
+                    <circle cx="12" cy="13" r="4" />
+                  </svg>
                 </div>
                 <div class="scanner-idle-title" id="cameraIdleTitle">Camera Preview Paused</div>
-                <p class="scanner-idle-sub" id="cameraIdleSub">Allow camera access to scan documents or import images from your device.</p>
+                <p class="scanner-idle-sub" id="cameraIdleSub">Allow camera access to scan documents or import images
+                  from your device.</p>
                 <div class="scanner-idle-actions">
                   <button type="button" id="idleStartCamBtn" class="btn btn-sm btn-cyan">Start Camera</button>
                   <button type="button" id="idleUploadBtn" class="btn btn-sm btn-secondary">Upload Image</button>
@@ -106,26 +112,34 @@
               <button type="button" id="rotateRightBtn" class="btn btn-sm btn-secondary">+90°</button>
               <button type="button" id="recropBtn" class="btn btn-sm btn-secondary">Re-Crop</button>
               <button type="button" id="addMorePageBtn" class="btn btn-sm btn-secondary">+ Page</button>
-              <button type="button" id="jumpToOptionsBtn" class="btn btn-sm btn-cyan scanner-mobile-save-jump">Save &darr;</button>
+              <button type="button" id="jumpToOptionsBtn" class="btn btn-sm btn-cyan scanner-mobile-save-jump">Save &amp; Edit</button>
             </div>
           </section>
 
           <!-- Right: Filters, Adjustments, Multi-Page Tray & Save -->
-          <section id="scannerOptionsPanel" class="scanner-options-panel">
+          <section id="scannerOptionsPanel" class="scanner-options-panel" aria-label="Scan options and save">
+            <div class="scanner-options-sheet-header">
+              <div class="scanner-options-sheet-title">Scan Options &amp; Save</div>
+              <button type="button" id="closeOptionsSheetBtn" class="btn btn-sm btn-secondary" aria-label="Back to scanner">
+                &times; Camera
+              </button>
+            </div>
             <div class="card">
               <div class="section-header" style="margin-bottom:10px;">
                 <h2 class="section-title">Scanned Pages</h2>
                 <span class="badge badge-royal" id="pageCountBadge">0 pages</span>
               </div>
               <div class="pages-tray" id="pagesTray">
-                <p style="font-size:0.84rem;color:var(--text-muted);">Capture or upload images to build a single or multi-page document.</p>
+                <p style="font-size:0.84rem;color:var(--text-muted);">Capture or upload images to build a single or
+                  multi-page document.</p>
               </div>
             </div>
 
             <div class="card">
               <div class="section-header" style="margin-bottom:10px;">
                 <h2 class="section-title">Image Filters &amp; Tuning</h2>
-                <button type="button" id="resetTuningBtn" class="btn btn-sm btn-ghost" style="min-height:30px;padding:4px 10px;">Reset</button>
+                <button type="button" id="resetTuningBtn" class="btn btn-sm btn-ghost"
+                  style="min-height:30px;padding:4px 10px;">Reset</button>
               </div>
               <div class="filter-strip">
                 <button type="button" class="filter-pill" data-filter="original">Original</button>
@@ -159,12 +173,14 @@
 
               <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
                 <button type="button" id="runScanOcrBtn" class="btn btn-sm btn-secondary">Extract Text (OCR)</button>
-                <button type="button" id="aiSuggestScanBtn" class="btn btn-sm btn-secondary">AI Name &amp; Category</button>
+                <button type="button" id="aiSuggestScanBtn" class="btn btn-sm btn-secondary">AI Name &amp;
+                  Category</button>
               </div>
 
               <div class="form-group">
                 <label class="form-label" for="scanOcrText">Extracted OCR Text (searchable)</label>
-                <textarea id="scanOcrText" class="form-control" placeholder="Click 'Extract Text (OCR)' to recognize text on scanned pages..."></textarea>
+                <textarea id="scanOcrText" class="form-control"
+                  placeholder="Click 'Extract Text (OCR)' to recognize text on scanned pages..."></textarea>
               </div>
               <div class="ai-disclaimer" style="margin-bottom:12px;">
                 OCR and AI suggestions may contain errors and should be verified.
@@ -202,7 +218,8 @@
               </div>
 
               <div style="display:flex;gap:10px;margin-top:6px;">
-                <button type="button" id="downloadLocalScanBtn" class="btn btn-secondary" style="flex:1;">Download</button>
+                <button type="button" id="downloadLocalScanBtn" class="btn btn-secondary"
+                  style="flex:1;">Download</button>
                 <button type="button" id="saveScanBtn" class="btn btn-primary" style="flex:1.4;">Save to Cloud</button>
               </div>
             </div>
@@ -228,4 +245,5 @@
     });
   </script>
 </body>
+
 </html>

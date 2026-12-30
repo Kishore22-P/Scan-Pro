@@ -32,6 +32,7 @@ export function initScannerModule() {
     cameraPagesPill: document.getElementById('cameraPagesPill'),
     cameraPagesPillText: document.getElementById('cameraPagesPillText'),
     optionsPanel: document.getElementById('scannerOptionsPanel'),
+    closeOptionsSheetBtn: document.getElementById('closeOptionsSheetBtn'),
     jumpToOptionsBtn: document.getElementById('jumpToOptionsBtn'),
     idleOverlay: document.getElementById('cameraIdleOverlay'),
     idleTitle: document.getElementById('cameraIdleTitle'),
@@ -156,8 +157,16 @@ export function initScannerModule() {
     }
   }
 
-  function scrollToOptionsPanel() {
-    els.optionsPanel?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  function openOptionsSheet() {
+    if (window.innerWidth <= 820) {
+      document.body.classList.add('scanner-options-open');
+    } else {
+      els.optionsPanel?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }
+
+  function closeOptionsSheet() {
+    document.body.classList.remove('scanner-options-open');
   }
 
   function showIdleOverlay(title, sub) {
@@ -177,26 +186,21 @@ export function initScannerModule() {
     const vpRect = els.viewport.getBoundingClientRect();
     if (!vpRect.width || !vpRect.height) return;
 
-    const objectFit = getComputedStyle(els.video).objectFit;
-    if (objectFit === 'cover') {
-      const padX = Math.max(16, vpRect.width * 0.07);
-      const padY = Math.max(16, vpRect.height * 0.08);
-      els.guideFrame.style.inset = 'auto';
-      els.guideFrame.style.left = `${padX}px`;
-      els.guideFrame.style.top = `${padY}px`;
-      els.guideFrame.style.width = `${Math.max(80, vpRect.width - padX * 2)}px`;
-      els.guideFrame.style.height = `${Math.max(80, vpRect.height - padY * 2)}px`;
-      return;
-    }
-
     const vidAspect = els.video.videoWidth / els.video.videoHeight;
     const vpAspect = vpRect.width / vpRect.height;
+    const objectFit = getComputedStyle(els.video).objectFit;
+
     let drawW;
     let drawH;
     let offsetX;
     let offsetY;
 
-    if (vidAspect > vpAspect) {
+    if (objectFit === 'cover') {
+      drawW = vpRect.width;
+      drawH = vpRect.height;
+      offsetX = 0;
+      offsetY = 0;
+    } else if (vidAspect > vpAspect) {
       drawW = vpRect.width;
       drawH = vpRect.width / vidAspect;
       offsetX = 0;
@@ -208,13 +212,28 @@ export function initScannerModule() {
       offsetY = 0;
     }
 
-    const padX = Math.max(12, drawW * 0.07);
-    const padY = Math.max(12, drawH * 0.07);
+    // Fit a properly proportioned A4 document reticle (1:1.414 portrait, 1.414:1 landscape)
+    // centered inside the visible video rect with comfortable breathing margin.
+    const isPortrait = drawH >= drawW;
+    const docAspect = isPortrait ? 1 / 1.414 : 1.414;
+    const maxW = drawW * 0.86;
+    const maxH = drawH * 0.86;
+
+    let boxW = maxW;
+    let boxH = boxW / docAspect;
+    if (boxH > maxH) {
+      boxH = maxH;
+      boxW = boxH * docAspect;
+    }
+
+    const left = offsetX + (drawW - boxW) / 2;
+    const top = offsetY + (drawH - boxH) / 2;
+
     els.guideFrame.style.inset = 'auto';
-    els.guideFrame.style.left = `${offsetX + padX}px`;
-    els.guideFrame.style.top = `${offsetY + padY}px`;
-    els.guideFrame.style.width = `${Math.max(80, drawW - padX * 2)}px`;
-    els.guideFrame.style.height = `${Math.max(80, drawH - padY * 2)}px`;
+    els.guideFrame.style.left = `${Math.round(left)}px`;
+    els.guideFrame.style.top = `${Math.round(top)}px`;
+    els.guideFrame.style.width = `${Math.round(Math.max(80, boxW))}px`;
+    els.guideFrame.style.height = `${Math.round(Math.max(80, boxH))}px`;
   }
 
   function captureVisibleVideoFrame() {
@@ -283,6 +302,7 @@ export function initScannerModule() {
       hideIdleOverlay();
       syncCameraActionButton(true);
       updateCameraGuideBox();
+      setTimeout(updateCameraGuideBox, 120);
     } catch (err) {
       const msg =
         err?.name === 'NotAllowedError' || err?.name === 'PermissionDeniedError'
@@ -352,8 +372,12 @@ export function initScannerModule() {
 
   els.startCamBtn.onclick = startCamera;
   els.idleStartCamBtn?.addEventListener('click', startCamera);
-  els.cameraPagesPill?.addEventListener('click', scrollToOptionsPanel);
-  els.jumpToOptionsBtn?.addEventListener('click', scrollToOptionsPanel);
+  els.cameraPagesPill?.addEventListener('click', openOptionsSheet);
+  els.jumpToOptionsBtn?.addEventListener('click', openOptionsSheet);
+  els.closeOptionsSheetBtn?.addEventListener('click', closeOptionsSheet);
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closeOptionsSheet();
+  });
   els.switchCamBtn.onclick = () => {
     facingMode = facingMode === 'environment' ? 'user' : 'environment';
     showToast(`Switching to ${facingMode === 'environment' ? 'rear' : 'front'} camera...`, 'info', 1800);
@@ -551,6 +575,7 @@ export function initScannerModule() {
   };
 
   els.retakeBtn.onclick = () => {
+    closeOptionsSheet();
     if (activePageIdx >= 0) {
       pages.splice(activePageIdx, 1);
       activePageIdx = pages.length - 1;
@@ -559,8 +584,14 @@ export function initScannerModule() {
     startCamera();
   };
 
-  els.recropBtn.onclick = () => openCropEditorForActivePage();
-  els.addMorePageBtn.onclick = () => startCamera();
+  els.recropBtn.onclick = () => {
+    closeOptionsSheet();
+    openCropEditorForActivePage();
+  };
+  els.addMorePageBtn.onclick = () => {
+    closeOptionsSheet();
+    startCamera();
+  };
 
   // Filters & Sliders
   els.filterPills.forEach((btn) => {
@@ -692,6 +723,7 @@ export function initScannerModule() {
         if (e.target.classList.contains('page-thumb-remove')) return;
         stopCamera();
         activePageIdx = idx;
+        closeOptionsSheet();
         setStageMode('preview');
         await renderActivePreview();
         renderPagesTray();
@@ -701,6 +733,7 @@ export function initScannerModule() {
         pages.splice(idx, 1);
         if (pages.length === 0) {
           activePageIdx = -1;
+          closeOptionsSheet();
           renderPagesTray();
           startCamera();
         } else {
