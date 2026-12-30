@@ -40,16 +40,28 @@ export async function initSettingsPage(user, profile) {
       if (enabled && 'Notification' in window && Notification.permission === 'default') {
         await Notification.requestPermission().catch(() => {});
       }
-      await apiFetch('api/auth', { method: 'PATCH', body: { notificationsEnabled: enabled } });
-      showToast(`Reminders notifications ${enabled ? 'enabled' : 'disabled'}`, 'success');
+      try {
+        await apiFetch('api/auth', { method: 'PATCH', body: { notificationsEnabled: enabled } });
+        showToast(`Reminders notifications ${enabled ? 'enabled' : 'disabled'}`, 'success');
+      } catch (err) {
+        notifyToggle.checked = !enabled;
+        showToast(err.message || 'Could not update notification preference', 'error');
+      }
     };
   }
 
   saveProfileBtn?.addEventListener('click', async () => {
     const fullName = nameInput.value.trim();
     if (!fullName) return showToast('Name cannot be empty', 'warning');
-    await apiFetch('api/auth', { method: 'PATCH', body: { fullName } });
-    showToast('Profile updated!', 'success');
+    saveProfileBtn.disabled = true;
+    try {
+      await apiFetch('api/auth', { method: 'PATCH', body: { fullName } });
+      showToast('Profile updated!', 'success');
+    } catch (err) {
+      showToast(err.message || 'Could not update profile', 'error');
+    } finally {
+      saveProfileBtn.disabled = false;
+    }
   });
 
   logoutBtn?.addEventListener('click', async () => {
@@ -149,14 +161,22 @@ async function loadReminders(filter = 'all') {
         </div>
       `;
       row.querySelector('.rem-done-btn')?.addEventListener('click', async () => {
-        await apiFetch('api/reminders', { method: 'PATCH', body: { id: r.id, status: 'completed' } });
-        showToast('Reminder marked completed', 'success');
-        loadReminders(filter);
+        try {
+          await apiFetch('api/reminders', { method: 'PATCH', body: { id: r.id, status: 'completed' } });
+          showToast('Reminder marked completed', 'success');
+          loadReminders(filter);
+        } catch (err) {
+          showToast(err.message || 'Could not update reminder', 'error');
+        }
       });
       row.querySelector('.rem-del-btn').onclick = async () => {
-        await apiFetch(`api/reminders?id=${encodeURIComponent(r.id)}`, { method: 'DELETE' });
-        showToast('Reminder removed', 'info');
-        loadReminders(filter);
+        try {
+          await apiFetch(`api/reminders?id=${encodeURIComponent(r.id)}`, { method: 'DELETE' });
+          showToast('Reminder removed', 'info');
+          loadReminders(filter);
+        } catch (err) {
+          showToast(err.message || 'Could not remove reminder', 'error');
+        }
       };
       listEl.appendChild(row);
     });

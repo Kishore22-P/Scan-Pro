@@ -317,37 +317,49 @@ export async function initAiAssistantPage() {
       `;
 
       analysisBox.querySelector('#applyAiNameBtn').onclick = async () => {
-        await apiFetch('api/documents', {
-          method: 'PATCH',
-          body: { id: docId, title: a.suggestedName }
-        });
-        showToast('Document renamed!', 'success');
-        loadDocumentsList();
+        try {
+          await apiFetch('api/documents', {
+            method: 'PATCH',
+            body: { id: docId, title: a.suggestedName }
+          });
+          showToast('Document renamed!', 'success');
+          loadDocumentsList();
+        } catch (err) {
+          showToast(err.message || 'Could not rename document', 'error');
+        }
       };
 
       analysisBox.querySelector('#applyAiCatBtn').onclick = async () => {
-        const chosenCat = analysisBox.querySelector('#manualCategoryOverride').value;
-        await apiFetch('api/documents', {
-          method: 'PATCH',
-          body: { id: docId, category: chosenCat, tags: a.suggestedTags || [] }
-        });
-        showToast(`Applied category "${chosenCat}" & tags!`, 'success');
-        loadDocumentsList();
+        try {
+          const chosenCat = analysisBox.querySelector('#manualCategoryOverride').value;
+          await apiFetch('api/documents', {
+            method: 'PATCH',
+            body: { id: docId, category: chosenCat, tags: a.suggestedTags || [] }
+          });
+          showToast(`Applied category "${chosenCat}" & tags!`, 'success');
+          loadDocumentsList();
+        } catch (err) {
+          showToast(err.message || 'Could not apply category', 'error');
+        }
       };
 
       analysisBox.querySelector('#createExpiryRemBtn')?.addEventListener('click', async () => {
-        await apiFetch('api/reminders', {
-          method: 'POST',
-          body: {
-            documentId: docId,
-            title: `${doc?.title || a.suggestedName} Expiry`,
-            remindAt: `${a.detectedExpiryDate}T09:00:00Z`,
-            expiryDate: a.detectedExpiryDate,
-            reminderType: 'expiry',
-            notes: a.expiryReason || 'Detected automatically by SCAN PRO AI'
-          }
-        });
-        showToast('Expiry reminder created!', 'success');
+        try {
+          await apiFetch('api/reminders', {
+            method: 'POST',
+            body: {
+              documentId: docId,
+              title: `${doc?.title || a.suggestedName} Expiry`,
+              remindAt: `${a.detectedExpiryDate}T09:00:00Z`,
+              expiryDate: a.detectedExpiryDate,
+              reminderType: 'expiry',
+              notes: a.expiryReason || 'Detected automatically by SCAN PRO AI'
+            }
+          });
+          showToast('Expiry reminder created!', 'success');
+        } catch (err) {
+          showToast(err.message || 'Could not create reminder', 'error');
+        }
       });
     } catch (err) {
       if (err?.code === 'AI_NOT_CONFIGURED' || err?.code === 'AI_AUTH_ERROR' || err?.code === 'INVALID_API_KEY') {
@@ -455,9 +467,13 @@ export async function initAiAssistantPage() {
         });
         card.querySelectorAll('.dup-trash').forEach((b) => {
           b.onclick = async () => {
-            await apiFetch(`api/documents?id=${encodeURIComponent(b.dataset.id)}`, { method: 'DELETE' });
-            showToast('Duplicate moved to Trash', 'info');
-            checkDupsBtn.click();
+            try {
+              await apiFetch(`api/documents?id=${encodeURIComponent(b.dataset.id)}`, { method: 'DELETE' });
+              showToast('Duplicate moved to Trash', 'info');
+              checkDupsBtn.click();
+            } catch (err) {
+              showToast(err.message || 'Could not move duplicate to Trash', 'error');
+            }
           };
         });
         dupsContainer.appendChild(card);

@@ -262,9 +262,13 @@ export async function initDocumentsPage({ favouritesOnly = false } = {}) {
       });
       backdrop.querySelector('#actRestoreBtn').onclick = async () => {
         close();
-        await apiFetch('api/documents', { method: 'PATCH', body: { id: doc.id, restore: true } });
-        showToast('Document restored!', 'success');
-        fetchAndRender();
+        try {
+          await apiFetch('api/documents', { method: 'PATCH', body: { id: doc.id, restore: true } });
+          showToast('Document restored!', 'success');
+          fetchAndRender();
+        } catch (err) {
+          showToast(err.message || 'Could not restore document', 'error');
+        }
       };
       backdrop.querySelector('#actPermDeleteBtn').onclick = async () => {
         close();
@@ -275,9 +279,13 @@ export async function initDocumentsPage({ favouritesOnly = false } = {}) {
           danger: true
         });
         if (!ok) return;
-        await apiFetch(`api/documents?id=${encodeURIComponent(doc.id)}&permanent=1`, { method: 'DELETE' });
-        showToast('Document permanently deleted', 'success');
-        fetchAndRender();
+        try {
+          await apiFetch(`api/documents?id=${encodeURIComponent(doc.id)}&permanent=1`, { method: 'DELETE' });
+          showToast('Document permanently deleted', 'success');
+          fetchAndRender();
+        } catch (err) {
+          showToast(err.message || 'Could not delete document', 'error');
+        }
       };
       return;
     }
@@ -316,9 +324,13 @@ export async function initDocumentsPage({ favouritesOnly = false } = {}) {
         defaultValue: doc.title
       });
       if (!newName) return;
-      await apiFetch('api/documents', { method: 'PATCH', body: { id: doc.id, title: newName } });
-      showToast('Document renamed', 'success');
-      fetchAndRender();
+      try {
+        await apiFetch('api/documents', { method: 'PATCH', body: { id: doc.id, title: newName } });
+        showToast('Document renamed', 'success');
+        fetchAndRender();
+      } catch (err) {
+        showToast(err.message || 'Could not rename document', 'error');
+      }
     };
     backdrop.querySelector('#actMoveBtn').onclick = () => {
       close();
@@ -338,8 +350,12 @@ export async function initDocumentsPage({ favouritesOnly = false } = {}) {
     };
     backdrop.querySelector('#actDownloadBtn').onclick = async () => {
       close();
-      const blob = await apiDownloadBlob(doc.id, true);
-      triggerBlobDownload(blob, `${doc.title}.${doc.file_type}`);
+      try {
+        const blob = await apiDownloadBlob(doc.id, true);
+        triggerBlobDownload(blob, `${doc.title}.${doc.file_type}`);
+      } catch (err) {
+        showToast(err.message || 'Download failed', 'error');
+      }
     };
     backdrop.querySelector('#actShareBtn').onclick = () => {
       close();
@@ -354,9 +370,13 @@ export async function initDocumentsPage({ favouritesOnly = false } = {}) {
         danger: true
       });
       if (!ok) return;
-      await apiFetch(`api/documents?id=${encodeURIComponent(doc.id)}`, { method: 'DELETE' });
-      showToast('Moved to Trash', 'info');
-      fetchAndRender();
+      try {
+        await apiFetch(`api/documents?id=${encodeURIComponent(doc.id)}`, { method: 'DELETE' });
+        showToast('Moved to Trash', 'info');
+        fetchAndRender();
+      } catch (err) {
+        showToast(err.message || 'Could not move document to Trash', 'error');
+      }
     };
   }
 
@@ -379,22 +399,29 @@ export async function initDocumentsPage({ favouritesOnly = false } = {}) {
     });
     backdrop.querySelector('#mcCancelBtn').onclick = close;
     backdrop.querySelector('#mcConfirmBtn').onclick = async () => {
+      const btn = backdrop.querySelector('#mcConfirmBtn');
       const folderId = backdrop.querySelector('#destFolderSelect').value;
-      if (actionMode === 'copy') {
-        await apiFetch('api/documents', {
-          method: 'POST',
-          body: { action: 'copy', id: doc.id, folderId }
-        });
-        showToast('Document copied!', 'success');
-      } else {
-        await apiFetch('api/documents', {
-          method: 'PATCH',
-          body: { id: doc.id, folderId }
-        });
-        showToast('Document moved!', 'success');
+      btn.disabled = true;
+      try {
+        if (actionMode === 'copy') {
+          await apiFetch('api/documents', {
+            method: 'POST',
+            body: { action: 'copy', id: doc.id, folderId }
+          });
+          showToast('Document copied!', 'success');
+        } else {
+          await apiFetch('api/documents', {
+            method: 'PATCH',
+            body: { id: doc.id, folderId }
+          });
+          showToast('Document moved!', 'success');
+        }
+        close();
+        fetchAndRender();
+      } catch (err) {
+        showToast(err.message || 'Operation failed', 'error');
+        btn.disabled = false;
       }
-      close();
-      fetchAndRender();
     };
   }
 
@@ -420,16 +447,23 @@ export async function initDocumentsPage({ favouritesOnly = false } = {}) {
     });
     backdrop.querySelector('#ctCancelBtn').onclick = close;
     backdrop.querySelector('#ctSaveBtn').onclick = async () => {
+      const btn = backdrop.querySelector('#ctSaveBtn');
       const category = backdrop.querySelector('#editDocCat').value;
       const tags = backdrop
         .querySelector('#editDocTags')
         .value.split(',')
         .map((t) => t.trim())
         .filter(Boolean);
-      await apiFetch('api/documents', { method: 'PATCH', body: { id: doc.id, category, tags } });
-      showToast('Updated metadata', 'success');
-      close();
-      fetchAndRender();
+      btn.disabled = true;
+      try {
+        await apiFetch('api/documents', { method: 'PATCH', body: { id: doc.id, category, tags } });
+        showToast('Updated metadata', 'success');
+        close();
+        fetchAndRender();
+      } catch (err) {
+        showToast(err.message || 'Could not update metadata', 'error');
+        btn.disabled = false;
+      }
     };
   }
 
@@ -458,23 +492,30 @@ export async function initDocumentsPage({ favouritesOnly = false } = {}) {
     });
     backdrop.querySelector('#remCancelBtn').onclick = close;
     backdrop.querySelector('#remSaveBtn').onclick = async () => {
+      const btn = backdrop.querySelector('#remSaveBtn');
       const title = backdrop.querySelector('#remTitle').value.trim();
       const dt = backdrop.querySelector('#remDateTime').value;
       const notes = backdrop.querySelector('#remNotes').value.trim();
       if (!title || !dt) return showToast('Title and date are required', 'warning');
-      await apiFetch('api/reminders', {
-        method: 'POST',
-        body: {
-          documentId: doc.id,
-          title,
-          remindAt: new Date(dt).toISOString(),
-          expiryDate: dt.slice(0, 10),
-          reminderType: 'expiry',
-          notes
-        }
-      });
-      showToast('Reminder scheduled!', 'success');
-      close();
+      btn.disabled = true;
+      try {
+        await apiFetch('api/reminders', {
+          method: 'POST',
+          body: {
+            documentId: doc.id,
+            title,
+            remindAt: new Date(dt).toISOString(),
+            expiryDate: dt.slice(0, 10),
+            reminderType: 'expiry',
+            notes
+          }
+        });
+        showToast('Reminder scheduled!', 'success');
+        close();
+      } catch (err) {
+        showToast(err.message || 'Could not schedule reminder', 'error');
+        btn.disabled = false;
+      }
     };
   }
 

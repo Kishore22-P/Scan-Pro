@@ -83,7 +83,7 @@ export function showToast(message, type = 'info', durationMs = 3600) {
   }
 }
 
-export function openModal({ title, contentHtml, size = '', footerHtml = '' }) {
+export function openModal({ title, contentHtml, size = '', footerHtml = '', onClose = null }) {
   const backdrop = document.createElement('div');
   backdrop.className = 'modal-backdrop';
   backdrop.innerHTML = `
@@ -99,7 +99,18 @@ export function openModal({ title, contentHtml, size = '', footerHtml = '' }) {
     </div>
   `;
 
-  const close = () => backdrop.remove();
+  let closed = false;
+  const close = () => {
+    if (closed) return;
+    closed = true;
+    document.removeEventListener('keydown', onKeyDown);
+    backdrop.remove();
+    onClose?.();
+  };
+  const onKeyDown = (e) => {
+    if (e.key === 'Escape') close();
+  };
+  document.addEventListener('keydown', onKeyDown);
   backdrop.querySelector('.modal-close-btn').onclick = close;
   backdrop.addEventListener('click', (e) => {
     if (e.target === backdrop) close();
@@ -270,7 +281,7 @@ export function renderAppShell({ activePage, pageTitle, user }) {
         <button type="button" id="themeToggleBtn" class="icon-btn" title="Toggle Dark Mode" aria-label="Toggle Dark Mode">
           ${ICONS.moon}
         </button>
-        <a href="scanner.html" class="btn btn-sm btn-cyan" style="display:inline-flex;">
+        <a href="scanner.html" class="btn btn-sm btn-cyan topbar-scan-cta" style="display:inline-flex;">
           <span>+ Scan</span>
         </a>
       </div>
@@ -351,9 +362,16 @@ async function setupOfflineBannerAndSync() {
       const btn = banner.querySelector('#manualSyncNowBtn');
       if (btn) {
         btn.onclick = async () => {
-          const res = await syncOfflineQueue();
-          showToast(`Synced ${res.synced} document(s)`, 'success');
-          refreshStatus();
+          btn.disabled = true;
+          btn.textContent = 'Syncing...';
+          try {
+            const res = await syncOfflineQueue();
+            showToast(`Synced ${res.synced} document(s)`, 'success');
+            refreshStatus();
+          } finally {
+            btn.disabled = false;
+            btn.textContent = 'Sync Now';
+          }
         };
       }
       const res = await syncOfflineQueue();

@@ -28,6 +28,12 @@ export function initScannerModule() {
     viewport: document.getElementById('scannerViewport'),
     stageLabel: document.getElementById('stageStepLabel'),
     cvBadge: document.getElementById('opencvStatusBadge'),
+    liveBadge: document.getElementById('cameraLiveBadge'),
+    idleOverlay: document.getElementById('cameraIdleOverlay'),
+    idleTitle: document.getElementById('cameraIdleTitle'),
+    idleSub: document.getElementById('cameraIdleSub'),
+    idleStartCamBtn: document.getElementById('idleStartCamBtn'),
+    idleUploadBtn: document.getElementById('idleUploadBtn'),
 
     startCamBtn: document.getElementById('startCamBtn'),
     switchCamBtn: document.getElementById('switchCamBtn'),
@@ -49,6 +55,7 @@ export function initScannerModule() {
     addMorePageBtn: document.getElementById('addMorePageBtn'),
 
     filterPills: document.querySelectorAll('.filter-pill'),
+    resetTuningBtn: document.getElementById('resetTuningBtn'),
     brightnessSlider: document.getElementById('brightnessSlider'),
     contrastSlider: document.getElementById('contrastSlider'),
     sharpenSlider: document.getElementById('sharpenSlider'),
@@ -76,6 +83,10 @@ export function initScannerModule() {
   let mode = 'camera'; // 'camera' | 'crop' | 'preview'
   let pages = []; // Array<{ id, rawDataUrl, corners, warpedDataUrl, filteredDataUrl, filter, brightness, contrast, sharpen, rotation, ocrText }>
   let activePageIdx = -1;
+  let defaultTuning = { filter: 'enhanced', brightness: 0, contrast: 10, sharpen: 25 };
+  let isCapturing = false;
+  let adjustTimer = null;
+  let adjustSeq = 0;
 
   // Populate categories & folders
   if (els.docCategorySelect) {
@@ -126,26 +137,96 @@ export function initScannerModule() {
     els.cvBadge.className = `badge ${cls}`;
   }
 
+  function showIdleOverlay(title, sub) {
+    if (!els.idleOverlay) return;
+    if (els.idleTitle) els.idleTitle.textContent = title;
+    if (els.idleSub) els.idleSub.textContent = sub;
+    els.idleOverlay.classList.remove('hidden');
+    els.liveBadge?.classList.add('hidden');
+  }
+
+  function hideIdleOverlay() {
+    els.idleOverlay?.classList.add('hidden');
+  }
+
+  function updateCameraGuideBox() {
+    if (!els.guideFrame || !els.viewport || !els.video?.videoWidth) return;
+    const vpRect = els.viewport.getBoundingClientRect();
+    if (!vpRect.width || !vpRect.height) return;
+
+    const vidAspect = els.video.videoWidth / els.video.videoHeight;
+    const vpAspect = vpRect.width / vpRect.height;
+    let drawW;
+    let drawH;
+    let offsetX;
+    let offsetY;
+
+    if (vidAspect > vpAspect) {
+      drawW = vpRect.width;
+      drawH = vpRect.width / vidAspect;
+      offsetX = 0;
+      offsetY = (vpRect.height - drawH) / 2;
+    } else {
+      drawH = vpRect.height;
+      drawW = vpRect.height * vidAspect;
+      offsetX = (vpRect.width - drawW) / 2;
+      offsetY = 0;
+    }
+
+    const padX = Math.max(12, drawW * 0.07);
+    const padY = Math.max(12, drawH * 0.07);
+    els.guideFrame.style.inset = 'auto';
+    els.guideFrame.style.left = `${offsetX + padX}px`;
+    els.guideFrame.style.top = `${offsetY + padY}px`;
+    els.guideFrame.style.width = `${Math.max(80, drawW - padX * 2)}px`;
+    els.guideFrame.style.height = `${Math.max(80, drawH - padY * 2)}px`;
+  }
+
+  async function requestCameraStream() {
+    const constraintsList = [
+      { video: { facingMode: { ideal: facingMode }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false },
+      { video: { facingMode: { ideal: facingMode } }, audio: false },
+      { video: true, audio: false }
+    ];
+    let lastErr = null;
+    for (const constraints of constraintsList) {
+      try {
+        return await navigator.mediaDevices.getUserMedia(constraints);
+      } catch (err) {
+        lastErr = err;
+        if (err?.name === 'NotAllowedError' || err?.name === 'PermissionDeniedError') {
+          throw err;
+        }
+      }
+    }
+    throw lastErr || new Error('Could not access camera.');
+  }
+
   async function startCamera() {
     stopCamera();
+    setStageMode('camera');
     try {
       if (!navigator.mediaDevices?.getUserMedia) {
         throw new Error('Camera API not supported on this browser. Please upload an image instead.');
       }
-      stream = await navigator.mediaDevices.getUserMedia({
-        video: {
-          facingMode: { ideal: facingMode },
-          width: { ideal: 1920 },
-          height: { ideal: 1080 }
-        },
-        audio: false
-      });
+      stream = await requestCameraStream();
       els.video.srcObject = stream;
+      els.video.onloadedmetadata = () => {
+        updateCameraGuideBox();
+      };
       await els.video.play();
-      setStageMode('camera');
+      hideIdleOverlay();
+      els.liveBadge?.classList.remove('hidden');
+      if (els.startCamBtn) els.startCamBtn.textContent = 'Restart';
+      updateCameraGuideBox();
     } catch (err) {
-      showToast(err.message || 'Camera permission denied. You can upload images from storage.', 'warning');
-      setStageMode('camera');
+      const msg =
+        err?.name === 'NotAllowedError' || err?.name === 'PermissionDeniedError'
+          ? 'Camera permission denied. Allow camera access in your browser bar or upload images below.'
+          : err?.message || 'Camera unavailable on this device. Upload images from storage instead.';
+      showIdleOverlay('Camera Unavailable', msg);
+      if (els.startCamBtn) els.startCamBtn.textContent = 'Camera';
+      showToast(msg, 'warning');
     }
   }
 
@@ -154,12 +235,19 @@ export function initScannerModule() {
       stream.getTracks().forEach((t) => t.stop());
       stream = null;
     }
+    if (els.video) {
+      els.video.srcObject = null;
+    }
+    els.liveBadge?.classList.add('hidden');
   }
 
   function setStageMode(nextMode) {
     mode = nextMode;
     els.video.classList.toggle('hidden', mode !== 'camera');
     els.guideFrame.classList.toggle('hidden', mode !== 'camera');
+    if (mode !== 'camera') {
+      els.idleOverlay?.classList.add('hidden');
+    }
     els.cropCanvas.classList.toggle('hidden', mode !== 'crop');
     els.cropOverlaySvg.classList.toggle('hidden', mode !== 'crop');
     els.cropHandlesLayer.classList.toggle('hidden', mode !== 'crop');
@@ -174,52 +262,70 @@ export function initScannerModule() {
     } else if (mode === 'crop') {
       els.stageLabel.textContent = 'Step 2: Adjust 4 Corners & Crop';
     } else {
-      els.stageLabel.textContent = `Step 3: Enhance & Preview (Page ${activePageIdx + 1}/${pages.length})`;
+      const displayIdx = Math.max(0, activePageIdx) + 1;
+      els.stageLabel.textContent = `Step 3: Enhance & Preview (Page ${displayIdx}/${Math.max(1, pages.length)})`;
     }
   }
 
   // Capture frame from live camera
   els.captureBtn.onclick = async () => {
-    if (!els.video.videoWidth) {
-      showToast('Camera is not active yet. Click Start Camera or Upload Image.', 'warning');
+    if (isCapturing) return;
+    if (!els.video.videoWidth || !stream) {
+      showToast('Camera is not active yet. Click Camera or Upload an image.', 'warning');
       return;
     }
-    const c = document.createElement('canvas');
-    c.width = els.video.videoWidth;
-    c.height = els.video.videoHeight;
-    c.getContext('2d').drawImage(els.video, 0, 0);
-    const dataUrl = c.toDataURL('image/jpeg', 0.92);
-    stopCamera();
-    await addRawPageAndOpenCrop(dataUrl);
+    isCapturing = true;
+    try {
+      const c = document.createElement('canvas');
+      c.width = els.video.videoWidth;
+      c.height = els.video.videoHeight;
+      c.getContext('2d').drawImage(els.video, 0, 0);
+      const dataUrl = c.toDataURL('image/jpeg', 0.92);
+      stopCamera();
+      await addRawPageAndOpenCrop(dataUrl);
+    } catch (err) {
+      showToast(err.message || 'Capture failed', 'error');
+    } finally {
+      isCapturing = false;
+    }
   };
 
   els.startCamBtn.onclick = startCamera;
+  els.idleStartCamBtn?.addEventListener('click', startCamera);
   els.switchCamBtn.onclick = () => {
     facingMode = facingMode === 'environment' ? 'user' : 'environment';
+    showToast(`Switching to ${facingMode === 'environment' ? 'rear' : 'front'} camera...`, 'info', 1800);
     startCamera();
   };
 
   els.triggerUploadBtn.onclick = () => els.uploadInput.click();
+  els.idleUploadBtn?.addEventListener('click', () => els.uploadInput.click());
   els.uploadInput.onchange = async (e) => {
     const files = Array.from(e.target.files || []);
     if (!files.length) return;
     stopCamera();
-    for (let i = 0; i < files.length; i++) {
-      const dataUrl = await readFileAsDataUrl(files[i]);
-      if (i === 0 && files.length === 1) {
-        await addRawPageAndOpenCrop(dataUrl);
-      } else {
-        await addRawPageAutoProcessed(dataUrl);
+    try {
+      for (let i = 0; i < files.length; i++) {
+        const dataUrl = await readFileAsDataUrl(files[i]);
+        if (i === 0 && files.length === 1) {
+          await addRawPageAndOpenCrop(dataUrl);
+        } else {
+          await addRawPageAutoProcessed(dataUrl);
+        }
       }
+      if (files.length > 1) {
+        activePageIdx = pages.length - 1;
+        await renderActivePreview();
+        renderPagesTray();
+        setStageMode('preview');
+        showToast(`Imported ${files.length} pages`, 'success');
+      }
+    } catch (err) {
+      showToast(err.message || 'Could not import selected image(s)', 'error');
+      startCamera();
+    } finally {
+      els.uploadInput.value = '';
     }
-    if (files.length > 1) {
-      activePageIdx = pages.length - 1;
-      await renderActivePreview();
-      renderPagesTray();
-      setStageMode('preview');
-      showToast(`Imported ${files.length} pages`, 'success');
-    }
-    els.uploadInput.value = '';
   };
 
   async function addRawPageAutoProcessed(rawDataUrl) {
@@ -249,10 +355,10 @@ export function initScannerModule() {
       corners, // Normalized [0..1] [{x,y}, {x,y}, {x,y}, {x,y}] (TL, TR, BR, BL)
       warpedDataUrl,
       filteredDataUrl: warpedDataUrl,
-      filter: 'enhanced',
-      brightness: 0,
-      contrast: 10,
-      sharpen: 25,
+      filter: defaultTuning.filter,
+      brightness: defaultTuning.brightness,
+      contrast: defaultTuning.contrast,
+      sharpen: defaultTuning.sharpen,
       rotation: 0,
       ocrText: ''
     };
@@ -330,18 +436,28 @@ export function initScannerModule() {
         const onUp = () => {
           handle.removeEventListener('pointermove', onMove);
           handle.removeEventListener('pointerup', onUp);
+          handle.removeEventListener('pointercancel', onUp);
+          handle.removeEventListener('lostpointercapture', onUp);
         };
         handle.addEventListener('pointermove', onMove);
         handle.addEventListener('pointerup', onUp);
+        handle.addEventListener('pointercancel', onUp);
+        handle.addEventListener('lostpointercapture', onUp);
       };
       handle.addEventListener('pointerdown', onPointerDown);
       els.cropHandlesLayer.appendChild(handle);
     });
   }
 
-  window.addEventListener('resize', () => {
+  const onViewportResize = () => {
     if (mode === 'crop') renderCropHandles();
-  });
+    if (mode === 'camera') updateCameraGuideBox();
+  };
+  window.addEventListener('resize', onViewportResize);
+  if (typeof ResizeObserver === 'function' && els.viewport) {
+    const vpObserver = new ResizeObserver(onViewportResize);
+    vpObserver.observe(els.viewport);
+  }
 
   els.autoDetectBtn.onclick = async () => {
     const page = pages[activePageIdx];
@@ -355,12 +471,21 @@ export function initScannerModule() {
   els.applyCropBtn.onclick = async () => {
     const page = pages[activePageIdx];
     if (!page) return;
-    const img = await loadImg(page.rawDataUrl);
-    page.warpedDataUrl = await warpPerspectiveDataUrl(img, page.corners);
-    page.filteredDataUrl = await applyEnhancements(page);
-    setStageMode('preview');
-    await renderActivePreview();
-    renderPagesTray();
+    els.applyCropBtn.disabled = true;
+    els.applyCropBtn.textContent = 'Processing...';
+    try {
+      const img = await loadImg(page.rawDataUrl);
+      page.warpedDataUrl = await warpPerspectiveDataUrl(img, page.corners);
+      page.filteredDataUrl = await applyEnhancements(page);
+      setStageMode('preview');
+      await renderActivePreview();
+      renderPagesTray();
+    } catch (err) {
+      showToast(err.message || 'Could not process crop', 'error');
+    } finally {
+      els.applyCropBtn.disabled = false;
+      els.applyCropBtn.innerHTML = 'Crop &amp; Enhance &rarr;';
+    }
   };
 
   els.retakeBtn.onclick = () => {
@@ -378,6 +503,10 @@ export function initScannerModule() {
   // Filters & Sliders
   els.filterPills.forEach((btn) => {
     btn.onclick = async () => {
+      defaultTuning.filter = btn.dataset.filter;
+      els.filterPills.forEach((b) => {
+        b.classList.toggle('active', b.dataset.filter === defaultTuning.filter);
+      });
       const page = pages[activePageIdx];
       if (!page) return;
       page.filter = btn.dataset.filter;
@@ -388,18 +517,58 @@ export function initScannerModule() {
     };
   });
 
-  const onAdjustmentChange = async () => {
+  els.resetTuningBtn?.addEventListener('click', async () => {
+    defaultTuning = { filter: 'enhanced', brightness: 0, contrast: 10, sharpen: 25 };
+    const page = pages[activePageIdx];
+    if (page) {
+      page.filter = defaultTuning.filter;
+      page.brightness = defaultTuning.brightness;
+      page.contrast = defaultTuning.contrast;
+      page.sharpen = defaultTuning.sharpen;
+      syncSlidersToActivePage();
+      page.filteredDataUrl = await applyEnhancements(page);
+      await renderActivePreview();
+      renderPagesTray();
+    } else {
+      els.brightnessSlider.value = defaultTuning.brightness;
+      els.contrastSlider.value = defaultTuning.contrast;
+      els.sharpenSlider.value = defaultTuning.sharpen;
+      els.brightnessVal.textContent = defaultTuning.brightness;
+      els.contrastVal.textContent = defaultTuning.contrast;
+      els.sharpenVal.textContent = defaultTuning.sharpen;
+      els.filterPills.forEach((b) => {
+        b.classList.toggle('active', b.dataset.filter === defaultTuning.filter);
+      });
+    }
+    showToast('Filter adjustments reset', 'info', 1800);
+  });
+
+  const onAdjustmentChange = () => {
+    const bVal = Number(els.brightnessSlider.value);
+    const cVal = Number(els.contrastSlider.value);
+    const sVal = Number(els.sharpenSlider.value);
+    els.brightnessVal.textContent = bVal;
+    els.contrastVal.textContent = cVal;
+    els.sharpenVal.textContent = sVal;
+    defaultTuning.brightness = bVal;
+    defaultTuning.contrast = cVal;
+    defaultTuning.sharpen = sVal;
+
     const page = pages[activePageIdx];
     if (!page) return;
-    page.brightness = Number(els.brightnessSlider.value);
-    page.contrast = Number(els.contrastSlider.value);
-    page.sharpen = Number(els.sharpenSlider.value);
-    els.brightnessVal.textContent = page.brightness;
-    els.contrastVal.textContent = page.contrast;
-    els.sharpenVal.textContent = page.sharpen;
-    page.filteredDataUrl = await applyEnhancements(page);
-    await renderActivePreview();
-    renderPagesTray();
+    page.brightness = bVal;
+    page.contrast = cVal;
+    page.sharpen = sVal;
+
+    clearTimeout(adjustTimer);
+    const seq = ++adjustSeq;
+    adjustTimer = setTimeout(async () => {
+      const rendered = await applyEnhancements(page);
+      if (seq !== adjustSeq) return;
+      page.filteredDataUrl = rendered;
+      await renderActivePreview();
+      renderPagesTray();
+    }, 80);
   };
 
   els.brightnessSlider.oninput = onAdjustmentChange;
@@ -444,6 +613,10 @@ export function initScannerModule() {
   function renderPagesTray() {
     els.pageCountBadge.textContent = `${pages.length} page${pages.length === 1 ? '' : 's'}`;
     els.pagesTray.innerHTML = '';
+    if (!pages.length) {
+      els.pagesTray.innerHTML = `<p style="font-size:0.84rem;color:var(--text-muted);">Capture or upload images to build a single or multi-page document.</p>`;
+      return;
+    }
     pages.forEach((p, idx) => {
       const card = document.createElement('div');
       card.className = `page-thumb-card ${idx === activePageIdx ? 'active' : ''}`;
@@ -454,6 +627,7 @@ export function initScannerModule() {
       `;
       card.onclick = async (e) => {
         if (e.target.classList.contains('page-thumb-remove')) return;
+        stopCamera();
         activePageIdx = idx;
         setStageMode('preview');
         await renderActivePreview();
@@ -540,8 +714,20 @@ export function initScannerModule() {
     if (format === 'pdf') {
       blob = await imagesToPdfBlob(
         pages.map((p) => p.filteredDataUrl),
-        { password }
+        { password, quality: 0.85 }
       );
+      if (blob.size > 3_100_000) {
+        blob = await imagesToPdfBlob(
+          pages.map((p) => p.filteredDataUrl),
+          { password, quality: 0.66 }
+        );
+      }
+      if (blob.size > 3_100_000) {
+        blob = await imagesToPdfBlob(
+          pages.map((p) => p.filteredDataUrl),
+          { password, quality: 0.5 }
+        );
+      }
     } else {
       const img = await loadImg(pages[0].filteredDataUrl);
       const c = document.createElement('canvas');
@@ -550,6 +736,9 @@ export function initScannerModule() {
       c.getContext('2d').drawImage(img, 0, 0);
       const mime = format === 'png' ? 'image/png' : 'image/jpeg';
       blob = await new Promise((resolve) => c.toBlob(resolve, mime, 0.9));
+      if (format === 'jpg' && blob && blob.size > 3_100_000) {
+        blob = await new Promise((resolve) => c.toBlob(resolve, mime, 0.68));
+      }
     }
 
     const ab = await blob.arrayBuffer();
@@ -560,7 +749,7 @@ export function initScannerModule() {
     const tc = document.createElement('canvas');
     const tw = 260;
     tc.width = tw;
-    tc.height = Math.round((thumbImg.height / thumbImg.width) * tw);
+    tc.height = Math.max(1, Math.round((thumbImg.height / Math.max(1, thumbImg.width)) * tw));
     tc.getContext('2d').drawImage(thumbImg, 0, 0, tc.width, tc.height);
     const thumbnailData = tc.toDataURL('image/jpeg', 0.65);
 

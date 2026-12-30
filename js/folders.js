@@ -149,13 +149,17 @@ export async function initFoldersPage() {
             danger: true
           });
           if (!ok) return;
-          await apiFetch(`api/folders?id=${encodeURIComponent(f.id)}`, { method: 'DELETE' });
-          showToast('Folder deleted (documents moved to Root)', 'info');
-          if (activeFolder?.id === f.id) {
-            folderDocsSection.classList.add('hidden');
-            activeFolder = null;
+          try {
+            await apiFetch(`api/folders?id=${encodeURIComponent(f.id)}`, { method: 'DELETE' });
+            showToast('Folder deleted (documents moved to Root)', 'info');
+            if (activeFolder?.id === f.id) {
+              folderDocsSection.classList.add('hidden');
+              activeFolder = null;
+            }
+            loadFolders();
+          } catch (err) {
+            showToast(err.message || 'Could not delete folder', 'error');
           }
-          loadFolders();
         };
         foldersGrid.appendChild(card);
       });

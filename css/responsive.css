@@ -141,6 +141,21 @@
   }
 }
 
+@media (max-width: 640px) {
+  .topbar-scan-cta {
+    display: none !important;
+  }
+  .mobile-brand-mini span {
+    display: none;
+  }
+  .modal-footer {
+    flex-wrap: wrap;
+  }
+  .modal-footer .btn {
+    flex: 1;
+  }
+}
+
 @media (max-width: 560px) {
   .toolbar {
     grid-template-columns: 1fr 1fr;

@@ -8,13 +8,11 @@
   <link rel="icon" type="image/png" href="assets/icons/icon-192.png" />
   <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png" />
   <title>Document Scanner — SCAN PRO</title>
-  <link rel="stylesheet" href="css/style.css?v=9" />
-  <link rel="stylesheet" href="css/scanner.css?v=9" />
-  <link rel="stylesheet" href="css/responsive.css?v=9" />
+  <link rel="stylesheet" href="css/style.css?v=10" />
+  <link rel="stylesheet" href="css/scanner.css?v=10" />
+  <link rel="stylesheet" href="css/responsive.css?v=10" />
 </head>
 <body>
-  </div>
-
   <div class="app-shell">
     <aside class="app-sidebar" id="sidebarMount"></aside>
 
@@ -26,29 +24,51 @@
           <!-- Left: Camera / Crop / Preview Stage -->
           <section class="scanner-stage">
             <div class="scanner-stage-header">
-              <span id="stageStepLabel" style="font-weight:600;">Step 1: Align Document &amp; Capture</span>
-              <span id="opencvStatusBadge" class="badge badge-cyan">Loading OpenCV...</span>
+              <span id="stageStepLabel" class="scanner-step-label">Step 1: Align Document &amp; Capture</span>
+              <div class="scanner-header-badges">
+                <span id="cameraLiveBadge" class="badge badge-royal hidden">Live</span>
+                <span id="opencvStatusBadge" class="badge badge-cyan">Loading OpenCV...</span>
+              </div>
             </div>
 
             <div class="scanner-viewport" id="scannerViewport">
               <video id="cameraVideo" autoplay playsinline muted></video>
-              <div id="cameraGuideFrame" class="scanner-guide-frame"></div>
+              <div id="cameraGuideFrame" class="scanner-guide-frame" aria-hidden="true">
+                <span class="guide-corner tl"></span>
+                <span class="guide-corner tr"></span>
+                <span class="guide-corner bl"></span>
+                <span class="guide-corner br"></span>
+              </div>
+
+              <div id="cameraIdleOverlay" class="scanner-idle-overlay hidden">
+                <div class="scanner-idle-icon">
+                  <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+                </div>
+                <div class="scanner-idle-title" id="cameraIdleTitle">Camera Preview Paused</div>
+                <p class="scanner-idle-sub" id="cameraIdleSub">Allow camera access to scan documents or import images from your device.</p>
+                <div class="scanner-idle-actions">
+                  <button type="button" id="idleStartCamBtn" class="btn btn-sm btn-cyan">Start Camera</button>
+                  <button type="button" id="idleUploadBtn" class="btn btn-sm btn-secondary">Upload Image</button>
+                </div>
+              </div>
 
               <canvas id="cropCanvas" class="hidden"></canvas>
               <svg id="cropOverlaySvg" class="crop-overlay-svg hidden">
-                <polygon id="cropPolygon" fill="rgba(6, 182, 212, 0.16)" stroke="#22D3EE" stroke-width="2.5"></polygon>
+                <polygon id="cropPolygon" fill="rgba(124, 58, 237, 0.16)" stroke="#F472B6" stroke-width="2.5"></polygon>
               </svg>
-              <div id="cropHandlesLayer" class="hidden" style="position:absolute;inset:0;pointer-events:auto;"></div>
+              <div id="cropHandlesLayer" class="crop-handles-layer hidden"></div>
 
               <canvas id="previewCanvas" class="hidden"></canvas>
             </div>
 
             <!-- Camera Controls -->
-            <div class="scanner-controls-bar" id="cameraControlsBar">
-              <button type="button" id="triggerUploadBtn" class="btn btn-sm btn-secondary">Upload Image</button>
+            <div class="scanner-controls-bar scanner-controls-camera" id="cameraControlsBar">
+              <div class="scanner-controls-side left">
+                <button type="button" id="triggerUploadBtn" class="btn btn-sm btn-secondary">Upload</button>
+              </div>
               <button type="button" id="captureBtn" class="shutter-btn" aria-label="Capture document"></button>
-              <div style="display:flex;gap:8px;">
-                <button type="button" id="switchCamBtn" class="btn btn-sm btn-secondary">Flip</button>
+              <div class="scanner-controls-side right">
+                <button type="button" id="switchCamBtn" class="btn btn-sm btn-secondary" title="Switch Front / Rear Camera">Flip</button>
                 <button type="button" id="startCamBtn" class="btn btn-sm btn-cyan">Camera</button>
               </div>
               <input type="file" id="scanUploadInput" accept="image/*" multiple class="hidden" />
@@ -83,7 +103,10 @@
             </div>
 
             <div class="card">
-              <h2 class="section-title" style="margin-bottom:10px;">Image Filters &amp; Tuning</h2>
+              <div class="section-header" style="margin-bottom:10px;">
+                <h2 class="section-title">Image Filters &amp; Tuning</h2>
+                <button type="button" id="resetTuningBtn" class="btn btn-sm btn-ghost" style="min-height:30px;padding:4px 10px;">Reset</button>
+              </div>
               <div class="filter-strip">
                 <button type="button" class="filter-pill" data-filter="original">Original</button>
                 <button type="button" class="filter-pill" data-filter="bw">Black &amp; White</button>
@@ -132,7 +155,7 @@
                 <input type="text" id="scanDocTitle" class="form-control" placeholder="e.g. Passport_Scan_2026" />
               </div>
 
-              <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+              <div class="scanner-two-col">
                 <div class="form-group">
                   <label class="form-label" for="scanDocCategory">Category</label>
                   <select id="scanDocCategory" class="form-control"></select>
@@ -143,7 +166,7 @@
                 </div>
               </div>
 
-              <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+              <div class="scanner-two-col">
                 <div class="form-group">
                   <label class="form-label" for="scanOutputFormat">Save Format</label>
                   <select id="scanOutputFormat" class="form-control">

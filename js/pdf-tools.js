@@ -266,9 +266,16 @@ export async function shareDocument(doc) {
  * Interactive Document Preview Modal (supports PDF.js multi-page viewer & Image viewer).
  */
 export async function openDocumentPreviewModal(doc, { onEditPdf, onUpdated } = {}) {
+  let previewObjectUrl = null;
   const { backdrop, close } = openModal({
     title: doc.title,
     size: 'lg',
+    onClose: () => {
+      if (previewObjectUrl) {
+        URL.revokeObjectURL(previewObjectUrl);
+        previewObjectUrl = null;
+      }
+    },
     contentHtml: `
       <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px;">
         <div style="display:flex;flex-wrap:wrap;gap:6px;">
@@ -340,17 +347,29 @@ export async function openDocumentPreviewModal(doc, { onEditPdf, onUpdated } = {
         pdfDoc = await renderPdf();
       } catch (err) {
         if (err?.name === 'PasswordException') {
-          passwordPrompted = true;
-          const pw = await showPrompt({
-            title: 'PDF Password Required',
-            label: 'Enter password to unlock this PDF',
-            type: 'password'
-          });
-          if (!pw) {
-            stage.innerHTML = `<p style="color:var(--text-muted);">PDF is password protected.</p>`;
+          let unlocked = false;
+          for (let attempt = 0; attempt < 2; attempt++) {
+            const pw = await showPrompt({
+              title: attempt === 0 ? 'PDF Password Required' : 'Incorrect Password — Try Again',
+              label: 'Enter password to unlock this PDF',
+              type: 'password'
+            });
+            if (!pw) {
+              stage.innerHTML = `<p style="color:var(--text-muted);">PDF is password protected.</p>`;
+              return;
+            }
+            try {
+              pdfDoc = await renderPdf(pw);
+              unlocked = true;
+              break;
+            } catch (retryErr) {
+              if (retryErr?.name !== 'PasswordException') throw retryErr;
+            }
+          }
+          if (!unlocked) {
+            stage.innerHTML = `<p style="color:var(--danger);">Incorrect PDF password.</p>`;
             return;
           }
-          pdfDoc = await renderPdf(pw);
         } else {
           throw err;
         }
@@ -378,8 +397,8 @@ export async function openDocumentPreviewModal(doc, { onEditPdf, onUpdated } = {
         stage.appendChild(note);
       }
     } else {
-      const url = URL.createObjectURL(blob);
-      stage.innerHTML = `<img src="${url}" alt="${escapeHtml(doc.title)}" style="max-height:54vh;border-radius:10px;object-fit:contain;" />`;
+      previewObjectUrl = URL.createObjectURL(blob);
+      stage.innerHTML = `<img src="${previewObjectUrl}" alt="${escapeHtml(doc.title)}" style="max-height:54vh;border-radius:10px;object-fit:contain;" />`;
     }
 
     if (fullDoc.ai_summary || fullDoc.extracted_text) {
@@ -436,7 +455,25 @@ export async function openPdfEditorModal(doc, { onSaved } = {}) {
     const blob = await apiDownloadBlob(doc.id, false);
     rawBytes = new Uint8Array(await blob.arrayBuffer());
     const pdfjs = await ensurePdfJs();
-    const pdfDoc = await pdfjs.getDocument({ data: rawBytes.slice() }).promise;
+    let pdfDoc;
+    try {
+      pdfDoc = await pdfjs.getDocument({ data: rawBytes.slice() }).promise;
+    } catch (pwErr) {
+      if (pwErr?.name === 'PasswordException') {
+        const pw = await showPrompt({
+          title: 'PDF Password Required',
+          label: 'Enter password to open PDF in editor',
+          type: 'password'
+        });
+        if (!pw) {
+          grid.innerHTML = `<div style="grid-column:1/-1;color:var(--text-muted);padding:20px;">Password is required to edit encrypted PDFs.</div>`;
+          return;
+        }
+        pdfDoc = await pdfjs.getDocument({ data: rawBytes.slice(), password: pw }).promise;
+      } else {
+        throw pwErr;
+      }
+    }
 
     for (let p = 1; p <= pdfDoc.numPages; p++) {
       const page = await pdfDoc.getPage(p);
@@ -525,6 +562,9 @@ export async function openPdfEditorModal(doc, { onSaved } = {}) {
   };
 
   async function saveUpdatedBytes(newBytes, { replace = true, newTitle = doc.title, isEncrypted = doc.is_encrypted } = {}) {
+    if (newBytes.length > 3_150_000) {
+      throw new Error('Result exceeds the 3 MB cloud upload limit. Use Compress PDF first or split into smaller files.');
+    }
     const thumb = pagesState[0]?.previewUrl || doc.thumbnail_data;
     const base64 = arrayBufferToBase64(newBytes);
     await apiFetch('api/upload', {

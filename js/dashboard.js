@@ -135,6 +135,10 @@ export async function openUploadDocumentModal({ accept = '.pdf,.jpg,.jpeg,.png,a
         .filter(Boolean);
 
       const allImages = files.every((f) => f.type.startsWith('image/'));
+      if (files.length > 1 && !allImages) {
+        throw new Error('Select a single PDF file or multiple JPG/PNG images to combine into one PDF.');
+      }
+
       let fileBase64;
       let originalFilename = files[0].name;
       let pageCount = 1;
@@ -143,7 +147,13 @@ export async function openUploadDocumentModal({ accept = '.pdf,.jpg,.jpeg,.png,a
       if (files.length > 1 && allImages) {
         // Combine multiple images into one PDF automatically
         const dataUrls = await Promise.all(files.map(readAsDataUrl));
-        const pdfBlob = await imagesToPdfBlob(dataUrls);
+        let pdfBlob = await imagesToPdfBlob(dataUrls, { quality: 0.85 });
+        if (pdfBlob.size > 3_100_000) {
+          pdfBlob = await imagesToPdfBlob(dataUrls, { quality: 0.65 });
+        }
+        if (pdfBlob.size > 3_100_000) {
+          pdfBlob = await imagesToPdfBlob(dataUrls, { quality: 0.5 });
+        }
         fileBase64 = arrayBufferToBase64(await pdfBlob.arrayBuffer());
         originalFilename = `${docTitle}.pdf`;
         pageCount = files.length;
@@ -151,6 +161,9 @@ export async function openUploadDocumentModal({ accept = '.pdf,.jpg,.jpeg,.png,a
       } else {
         const file = files[0];
         const ab = await file.arrayBuffer();
+        if (ab.byteLength > 3_150_000) {
+          throw new Error('File exceeds the 3 MB cloud upload limit. Compress or split the file first.');
+        }
         fileBase64 = arrayBufferToBase64(ab);
         if (file.type.startsWith('image/')) {
           const dataUrl = await readAsDataUrl(file);
